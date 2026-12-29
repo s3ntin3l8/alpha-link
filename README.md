@@ -34,6 +34,8 @@ npm install
 npm run dev
 ```
 
+`npm run dev` can reach the camera. A production build keeps camera connections off unless you start it with `ALLOW_CAMERA_CONNECT=1`, because the hosted copy of this page cannot join your camera Wi-Fi.
+
 Then open the local address printed by the dev server.
 
 To try the controls first, choose **Open the simulator**.

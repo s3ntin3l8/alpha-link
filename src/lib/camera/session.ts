@@ -326,7 +326,18 @@ export async function connectSimulator() {
   return publicStatus();
 }
 
+export function cameraConnectAllowed() {
+  if (process.env.ALLOW_CAMERA_CONNECT === "1") return true;
+  if (process.env.ALLOW_CAMERA_CONNECT === "0") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
 export async function connectCamera(host: string) {
+  if (!cameraConnectAllowed()) {
+    throw new Error(
+      "Camera control only works when this app is running on a computer joined to the A7R III Wi-Fi. Use the simulator here, or start the app locally.",
+    );
+  }
   const s = session();
   if (s.connecting) throw new Error("A connection is already in progress.");
   s.connecting = true;

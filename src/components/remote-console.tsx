@@ -68,6 +68,7 @@ function SettingSelect({
 
 export function RemoteConsole() {
   const [status, setStatus] = useState<CameraStatus>(emptyStatus());
+  const [cameraConnectAllowed, setCameraConnectAllowed] = useState(true);
   const [host, setHost] = useState("192.168.122.1");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +81,13 @@ export function RemoteConsole() {
       try {
         const response = await fetch("/api/status", { cache: "no-store" });
         if (!response.ok || cancelled) return;
-        const next = (await response.json()) as CameraStatus;
-        if (!cancelled) setStatus(next);
+        const next = (await response.json()) as CameraStatus & { cameraConnectAllowed?: boolean };
+        if (!cancelled) {
+          setStatus(next);
+          if (typeof next.cameraConnectAllowed === "boolean") {
+            setCameraConnectAllowed(next.cameraConnectAllowed);
+          }
+        }
       } catch {
         // The next poll will retry.
       }
@@ -163,7 +169,7 @@ export function RemoteConsole() {
             <div className="mt-5 grid gap-2">
               <Button
                 className="h-10 bg-[#d7a15a] text-[#1a140c] hover:bg-[#e4b56f]"
-                disabled={busy !== null}
+                disabled={busy !== null || !cameraConnectAllowed}
                 onClick={() =>
                   void run("connect", async () => {
                     const next = await post("/api/connect", { mode: "camera", host });
@@ -172,7 +178,11 @@ export function RemoteConsole() {
                   })
                 }
               >
-                {busy === "connect" ? "Looking for the camera…" : "Connect to A7R III"}
+                {busy === "connect"
+                  ? "Looking for the camera…"
+                  : cameraConnectAllowed
+                    ? "Connect to A7R III"
+                    : "Camera connect needs the local app"}
               </Button>
               <Button
                 variant="outline"

@@ -36,6 +36,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,22 +63,41 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.alpharemote.app.RemoteViewModel
 import dev.alpharemote.app.camera.CameraStatus
+import dev.alpharemote.app.camera.LocationLinkStatus
 
 @Composable
 fun RemoteApp(viewModel: RemoteViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val frame by viewModel.frame.collectAsStateWithLifecycle()
+    val location by viewModel.location.collectAsStateWithLifecycle()
+    var pendingScan by remember { mutableStateOf(false) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val blocked = granted.any { (permission, ok) ->
+            !ok && permission != Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (pendingScan && !blocked) viewModel.scanForLocationCamera()
+        pendingScan = false
+    }
+    val scan = {
+        pendingScan = true
+        permissions.launch(locationPermissions())
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (!status.connected) {
             ConnectScreen(
                 status = status,
+                location = location,
                 onConnect = viewModel::connectCamera,
                 onSimulator = viewModel::connectSimulator,
+                onScanLocation = scan,
+                onConnectLocation = viewModel::connectLocationCamera,
+                onStopLocation = viewModel::stopLocationLink,
             )
         } else {
             RemoteScreen(
                 status = status,
                 frame = frame,
+                location = location,
                 onDisconnect = viewModel::disconnect,
                 onSetting = viewModel::setSetting,
                 onHalfPress = viewModel::halfPress,
@@ -83,16 +106,38 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 onBulb = viewModel::setBulb,
                 onBurst = viewModel::setBurst,
                 onRecording = viewModel::setRecording,
+                onScanLocation = scan,
+                onConnectLocation = viewModel::connectLocationCamera,
+                onStopLocation = viewModel::stopLocationLink,
             )
         }
     }
 }
 
+private fun locationPermissions(): Array<String> {
+    val permissions = mutableListOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+    )
+    if (Build.VERSION.SDK_INT >= 31) {
+        permissions += Manifest.permission.BLUETOOTH_SCAN
+        permissions += Manifest.permission.BLUETOOTH_CONNECT
+    }
+    if (Build.VERSION.SDK_INT >= 33) {
+        permissions += Manifest.permission.POST_NOTIFICATIONS
+    }
+    return permissions.toTypedArray()
+}
+
 @Composable
 internal fun ConnectScreen(
     status: CameraStatus,
+    location: LocationLinkStatus,
     onConnect: (String) -> Unit,
     onSimulator: () -> Unit,
+    onScanLocation: () -> Unit,
+    onConnectLocation: (String, Boolean) -> Unit,
+    onStopLocation: () -> Unit,
 ) {
     var host by remember { mutableStateOf("192.168.122.1") }
     var connecting by remember { mutableStateOf(false) }
@@ -145,6 +190,12 @@ internal fun ConnectScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        LocationPanel(
+            status = location,
+            onScan = onScanLocation,
+            onConnect = onConnectLocation,
+            onStop = onStopLocation,
+        )
     }
 }
 
@@ -153,6 +204,7 @@ internal fun ConnectScreen(
 internal fun RemoteScreen(
     status: CameraStatus,
     frame: ByteArray?,
+    location: LocationLinkStatus,
     onDisconnect: () -> Unit,
     onSetting: (String, String) -> Unit,
     onHalfPress: (Boolean) -> Unit,
@@ -161,6 +213,9 @@ internal fun RemoteScreen(
     onBulb: (Boolean) -> Unit,
     onBurst: (Boolean) -> Unit,
     onRecording: (Boolean) -> Unit,
+    onScanLocation: () -> Unit,
+    onConnectLocation: (String, Boolean) -> Unit,
+    onStopLocation: () -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -215,13 +270,13 @@ internal fun RemoteScreen(
                         LivePane(status, frame, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
                         ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording)
                     }
-                    ControlPane(status, onSetting, Modifier.width(340.dp).fillMaxHeight())
+                    ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     LivePane(status, frame, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
                     ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording)
-                    ControlPane(status, onSetting, Modifier.weight(1f).fillMaxWidth())
+                    ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -362,7 +417,15 @@ private fun ShutterBar(
 }
 
 @Composable
-private fun ControlPane(status: CameraStatus, onSetting: (String, String) -> Unit, modifier: Modifier) {
+private fun ControlPane(
+    status: CameraStatus,
+    location: LocationLinkStatus,
+    onSetting: (String, String) -> Unit,
+    onScanLocation: () -> Unit,
+    onConnectLocation: (String, Boolean) -> Unit,
+    onStopLocation: () -> Unit,
+    modifier: Modifier,
+) {
     val enabled = !status.busy
     Column(
         modifier
@@ -405,6 +468,12 @@ private fun ControlPane(status: CameraStatus, onSetting: (String, String) -> Uni
                 valueLabel = signed(status.programShift),
             ) { onSetting("programShift", it.toString()) }
         }
+        LocationPanel(
+            status = location,
+            onScan = onScanLocation,
+            onConnect = onConnectLocation,
+            onStop = onStopLocation,
+        )
         Text(
             "Sliders step through the values the camera currently allows. A control stays hidden until the body lists it.",
             style = MaterialTheme.typography.bodySmall,

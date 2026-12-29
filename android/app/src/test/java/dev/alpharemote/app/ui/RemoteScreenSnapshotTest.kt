@@ -7,6 +7,7 @@ import android.graphics.Paint
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import dev.alpharemote.app.camera.CameraStatus
+import dev.alpharemote.app.camera.LocationLinkStatus
 import dev.alpharemote.app.ui.theme.AlphaRemoteTheme
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +24,15 @@ class RemoteScreenSnapshotTest {
     fun connectScreen() {
         paparazzi.snapshot {
             AlphaRemoteTheme {
-                ConnectScreen(CameraStatus(), onConnect = {}, onSimulator = {})
+                ConnectScreen(
+                    status = CameraStatus(),
+                    location = LocationLinkStatus(),
+                    onConnect = {},
+                    onSimulator = {},
+                    onScanLocation = {},
+                    onConnectLocation = { _, _ -> },
+                    onStopLocation = {},
+                )
             }
         }
     }
@@ -45,6 +54,7 @@ class RemoteScreenSnapshotTest {
                 RemoteScreen(
                     status = previewStatus(),
                     frame = previewFrame(),
+                    location = LocationLinkStatus(),
                     onDisconnect = {},
                     onSetting = { _, _ -> },
                     onHalfPress = {},
@@ -53,6 +63,9 @@ class RemoteScreenSnapshotTest {
                     onBulb = {},
                     onBurst = {},
                     onRecording = {},
+                    onScanLocation = {},
+                    onConnectLocation = { _, _ -> },
+                    onStopLocation = {},
                 )
             }
         }

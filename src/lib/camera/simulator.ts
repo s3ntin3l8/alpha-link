@@ -5,7 +5,7 @@ const WIDTH = 640;
 const HEIGHT = 360;
 
 const ISO = ["AUTO", "100", "200", "400", "800", "1600", "3200", "6400", "12800", "25600"];
-const SHUTTER = ['30"', '15"', '8"', '4"', '2"', '1"', "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000"];
+const SHUTTER = ["BULB", '30"', '15"', '8"', '4"', '2"', '1"', "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000"];
 const APERTURE = ["2.8", "4.0", "5.6", "8.0", "11", "16", "22"];
 const EXPOSURE = ["Program Auto", "Aperture", "Shutter", "Manual"];
 const WB = ["Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluor.: Day White", "Flash"];
@@ -182,7 +182,6 @@ export function createSimulator() {
   status.liveview = true;
   status.battery = "Battery charged";
   status.batteryPercent = 86;
-  status.availableApis = ["actTakePicture", "startLiveview", "startMovieRec", "setIsoSpeedRate"];
   status.candidates = {
     shootMode: ["still", "movie"],
     exposureMode: EXPOSURE,
@@ -191,7 +190,35 @@ export function createSimulator() {
     aperture: APERTURE,
     whiteBalance: WB,
     focusMode: FOCUS,
+    selfTimer: ["0", "2", "5", "10"],
+    flashMode: ["off", "auto", "on", "slowSync", "rearSync"],
+    driveMode: ["Single", "Continuous", "Spd Priority Cont.", "Self-timer"],
+    movieQuality: ["60p 50M", "30p 50M", "24p 50M", "120p 100M"],
+    wirelessFlash: ["off", "on"],
   };
+  status.selfTimer = 0;
+  status.flashMode = "off";
+  status.driveMode = "Single";
+  status.movieQuality = "30p 50M";
+  status.wirelessFlash = "off";
+  status.programShift = 0;
+  status.programShiftMin = -3;
+  status.programShiftMax = 3;
+  status.availableApis = [
+    "actTakePicture",
+    "startLiveview",
+    "startMovieRec",
+    "setIsoSpeedRate",
+    "setSelfTimer",
+    "setFlashMode",
+    "setContShootingMode",
+    "setMovieQuality",
+    "setWirelessFlashSetting",
+    "setProgramShift",
+    "setTouchAFPosition",
+    "startBulbShooting",
+    "startContShooting",
+  ];
 
   const state: SimState = {
     status,
@@ -228,7 +255,19 @@ export function createSimulator() {
         current.ev = Math.max(current.evMin, Math.min(current.evMax, Math.round(n)));
         return;
       }
-      const allowed = current.candidates[key];
+      if (key === "programShift") {
+        const n = Number(value);
+        if (!Number.isFinite(n)) throw new Error("Program shift must be a number.");
+        current.programShift = Math.max(current.programShiftMin, Math.min(current.programShiftMax, Math.round(n)));
+        return;
+      }
+      if (key === "selfTimer") {
+        const allowedTimers = current.candidates.selfTimer;
+        if (!allowedTimers.includes(value)) throw new Error(`${value} is not available for selfTimer.`);
+        current.selfTimer = Number(value);
+        return;
+      }
+      const allowed = key in current.candidates ? current.candidates[key as keyof typeof current.candidates] : undefined;
       if (allowed && !allowed.includes(value)) {
         throw new Error(`${value} is not available for ${key}.`);
       }
@@ -239,6 +278,10 @@ export function createSimulator() {
       if (key === "aperture") current.aperture = value;
       if (key === "whiteBalance") current.whiteBalance = value;
       if (key === "focusMode") current.focusMode = value;
+      if (key === "flashMode") current.flashMode = value;
+      if (key === "driveMode") current.driveMode = value;
+      if (key === "movieQuality") current.movieQuality = value;
+      if (key === "wirelessFlash") current.wirelessFlash = value;
       if (key === "shootMode" && value === "still" && current.recording) {
         current.recording = false;
         current.cameraStatus = "IDLE";
@@ -281,6 +324,20 @@ export function createSimulator() {
       state.status.recording = false;
       state.status.cameraStatus = "IDLE";
       state.status.recordingSeconds = 0;
+    },
+    touchFocus: () => {
+      state.status.focusStatus = "Focused";
+    },
+    startBulb: () => {
+      state.status.cameraStatus = "StillCapturing";
+      state.status.focusStatus = "Focused";
+    },
+    stopBulb: async () => {
+      const jpeg = renderFrame(state, true);
+      const id = new Date().toISOString();
+      state.captures.set(id, jpeg);
+      state.status.cameraStatus = "IDLE";
+      return id;
     },
     getCapture: (id: string) => state.captures.get(id) ?? null,
   };

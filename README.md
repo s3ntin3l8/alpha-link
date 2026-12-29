@@ -14,7 +14,9 @@ On a computer that has joined the camera network, the app can:
 - Show live view
 - Half-press to focus, then take a still
 - Start and stop movie recording
-- Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, and exposure compensation when the body offers those controls
+- Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, and program shift when the body offers those controls
+- Tap the live view to set a focus point when the camera lists touch AF
+- Hold the shutter for bulb, or for a burst when the drive mode is continuous
 - Keep the preview JPEG from each shot taken in the current session
 
 A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter.
@@ -24,6 +26,14 @@ A simulator is included so the screen can be tried without the camera. It is lab
 Imaging Edge Mobile also transfers pictures from the card, pairs over Bluetooth for location tags, joins Wi-Fi from a QR code or NFC, and can keep transferring in the background. Those need a phone app and radio access this local page does not have.
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
+
+Some controls from older Sony bodies are often missing on this generation, including card transfer through the shooting API, silent shooting, and sometimes touch AF. The app asks the camera which commands are available and hides the rest. Exposure mode, ISO, shutter, aperture, white balance, and focus still have to be allowed by the physical dial.
+
+## Android
+
+The useful Android app is a native Kotlin app, not a wrapped copy of this page. The phone joins the camera Wi-Fi and talks to `192.168.122.1` directly. It has to bind that traffic to the camera network, or Android sends the commands out over mobile data. A browser page on the phone cannot do that reliably: the camera does not allow browser cross-origin calls, and the live view is a Sony packet stream rather than a normal video.
+
+A Capacitor shell can reuse this screen, but it still needs native code for Wi-Fi binding, the live-view stream, and later Bluetooth. Native Kotlin is the shorter path to something that behaves like Imaging Edge on the phone.
 
 A page opened on the public internet cannot reach the camera. The camera only answers on its own Wi-Fi, usually at `192.168.122.1`.
 

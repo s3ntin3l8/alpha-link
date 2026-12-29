@@ -131,6 +131,30 @@ function applyEvent(status: CameraStatus, event: unknown) {
           status.candidates.focusMode = row.focusModeCandidates.filter((v) => typeof v === "string");
         }
         break;
+      case "selfTimer":
+        if (typeof row.currentSelfTimer === "number") status.selfTimer = row.currentSelfTimer;
+        if (Array.isArray(row.selfTimerCandidates)) {
+          status.candidates.selfTimer = row.selfTimerCandidates.map((v) => String(v));
+        }
+        break;
+      case "flashMode":
+        if (typeof row.currentFlashMode === "string") status.flashMode = row.currentFlashMode;
+        if (Array.isArray(row.flashModeCandidates)) {
+          status.candidates.flashMode = row.flashModeCandidates.filter((v) => typeof v === "string");
+        }
+        break;
+      case "contShootingMode":
+        if (typeof row.currentContShootingMode === "string") status.driveMode = row.currentContShootingMode;
+        if (Array.isArray(row.contShootingModeCandidates)) {
+          status.candidates.driveMode = row.contShootingModeCandidates.filter((v) => typeof v === "string");
+        }
+        break;
+      case "movieQuality":
+        if (typeof row.currentMovieQuality === "string") status.movieQuality = row.currentMovieQuality;
+        if (Array.isArray(row.movieQualityCandidates)) {
+          status.candidates.movieQuality = row.movieQualityCandidates.filter((v) => typeof v === "string");
+        }
+        break;
       case "focusStatus":
         if (typeof row.focusStatus === "string") status.focusStatus = row.focusStatus;
         break;
@@ -241,6 +265,61 @@ async function refreshSettings(client: SonyClient, status: CameraStatus) {
         }
       },
     ],
+    [
+      "getAvailableSelfTimer",
+      (result) => {
+        if (Array.isArray(result) && typeof result[0] === "number") status.selfTimer = result[0];
+        if (Array.isArray(result) && Array.isArray(result[1])) {
+          status.candidates.selfTimer = result[1].map((v) => String(v));
+        }
+      },
+    ],
+    [
+      "getAvailableFlashMode",
+      (result) => {
+        if (Array.isArray(result) && typeof result[0] === "string") status.flashMode = result[0];
+        if (Array.isArray(result) && Array.isArray(result[1])) {
+          status.candidates.flashMode = result[1].filter((v) => typeof v === "string");
+        }
+      },
+    ],
+    [
+      "getAvailableContShootingMode",
+      (result) => {
+        const row = Array.isArray(result) ? asRecord(result[0]) : asRecord(result);
+        if (!row) return;
+        if (typeof row.contShootingMode === "string") status.driveMode = row.contShootingMode;
+        if (Array.isArray(row.candidate)) {
+          status.candidates.driveMode = row.candidate.filter((v) => typeof v === "string");
+        }
+      },
+    ],
+    [
+      "getAvailableMovieQuality",
+      (result) => {
+        if (Array.isArray(result) && typeof result[0] === "string") status.movieQuality = result[0];
+        if (Array.isArray(result) && Array.isArray(result[1])) {
+          status.candidates.movieQuality = result[1].filter((v) => typeof v === "string");
+        }
+      },
+    ],
+    [
+      "getAvailableWirelessFlashSetting",
+      (result) => {
+        if (Array.isArray(result) && typeof result[0] === "string") status.wirelessFlash = result[0];
+        if (Array.isArray(result) && Array.isArray(result[1])) {
+          status.candidates.wirelessFlash = result[1].filter((v) => typeof v === "string");
+        }
+      },
+    ],
+    [
+      "getSupportedProgramShift",
+      (result) => {
+        if (!Array.isArray(result)) return;
+        if (typeof result[0] === "number") status.programShiftMax = result[0];
+        if (typeof result[1] === "number") status.programShiftMin = result[1];
+      },
+    ],
   ];
 
   for (const [method, apply] of reads) {
@@ -249,6 +328,15 @@ async function refreshSettings(client: SonyClient, status: CameraStatus) {
     } catch {
       // A7R III firmware exposes different subsets depending on the dial and mode.
     }
+  }
+
+  try {
+    const available = await client.call("camera", "getAvailableApiList");
+    if (Array.isArray(available) && Array.isArray(available[0])) {
+      status.availableApis = available[0].filter((name): name is string => typeof name === "string");
+    }
+  } catch {
+    // Keep the previous list if the camera skips this poll.
   }
 }
 
@@ -462,6 +550,13 @@ export async function setSetting(key: SettingKey, value: string) {
   if (key === "ev") await client.call("camera", "setExposureCompensation", [Number(value)]);
   if (key === "whiteBalance") await client.call("camera", "setWhiteBalance", [value, false, 0]);
   if (key === "focusMode") await client.call("camera", "setFocusMode", [value]);
+  if (key === "selfTimer") await client.call("camera", "setSelfTimer", [Number(value)]);
+  if (key === "flashMode") await client.call("camera", "setFlashMode", [value]);
+  if (key === "driveMode") await client.call("camera", "setContShootingMode", [{ contShootingMode: value }]);
+  if (key === "movieQuality") await client.call("camera", "setMovieQuality", [value]);
+  if (key === "wirelessFlash") await client.call("camera", "setWirelessFlashSetting", [value]);
+  if (key === "programShift") await client.call("camera", "setProgramShift", [Number(value)]);
+  if (key === "programShift") s.status.programShift = Number(value);
 
   await refreshSettings(client, s.status);
   return publicStatus();
@@ -502,12 +597,13 @@ export async function captureStill() {
     // Some bodies fire without a separate half-press.
   }
 
+  const timeoutMs = 45000 + Math.max(0, s.status.selfTimer) * 1000;
   let result: unknown;
   try {
-    result = await client.call("camera", "actTakePicture", [], "1.0", 45000);
+    result = await client.call("camera", "actTakePicture", [], "1.0", timeoutMs);
   } catch (error) {
     if (error instanceof SonyCameraError && error.code === 40403) {
-      result = await client.call("camera", "awaitTakePicture", [], "1.0", 45000);
+      result = await client.call("camera", "awaitTakePicture", [], "1.0", timeoutMs);
     } else {
       throw error;
     }
@@ -550,6 +646,74 @@ export async function setRecording(recording: boolean) {
     s.status.recording = false;
     s.status.cameraStatus = "IDLE";
   }
+  return publicStatus();
+}
+
+function urlsFromResult(result: unknown): string[] {
+  if (!Array.isArray(result)) return [];
+  const first = result[0];
+  if (typeof first === "string") return [first];
+  if (Array.isArray(first)) return first.filter((item): item is string => typeof item === "string");
+  return [];
+}
+
+async function storePostviews(client: SonyClient, result: unknown) {
+  for (const url of urlsFromResult(result)) {
+    const jpeg = await client.fetchCameraFile(url);
+    rememberCapture(jpeg);
+    publishFrame(jpeg);
+  }
+}
+
+export async function setBulb(active: boolean) {
+  const s = session();
+  if (s.simulator) {
+    if (active) s.simulator.startBulb();
+    else await s.simulator.stopBulb();
+    return publicStatus();
+  }
+  if (!s.client) throw new Error("Connect to the camera first.");
+  if (active) {
+    await s.client.call("camera", "startBulbShooting", [], "1.0", 15000);
+    s.status.cameraStatus = "StillCapturing";
+  } else {
+    const result = await s.client.call("camera", "stopBulbShooting", [], "1.0", 45000);
+    await storePostviews(s.client, result);
+    s.status.cameraStatus = "IDLE";
+  }
+  return publicStatus();
+}
+
+export async function setBurst(active: boolean) {
+  const s = session();
+  if (s.simulator) {
+    if (!active) await s.simulator.capture();
+    return publicStatus();
+  }
+  if (!s.client) throw new Error("Connect to the camera first.");
+  if (active) {
+    await s.client.call("camera", "startContShooting", [], "1.0", 15000);
+    s.status.cameraStatus = "StillCapturing";
+  } else {
+    const result = await s.client.call("camera", "stopContShooting", [], "1.0", 45000);
+    await storePostviews(s.client, result);
+    s.status.cameraStatus = "IDLE";
+  }
+  return publicStatus();
+}
+
+export async function touchFocus(x: number, y: number) {
+  const s = session();
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Touch focus needs a point on the live view.");
+  const px = Math.max(0, Math.min(100, x));
+  const py = Math.max(0, Math.min(100, y));
+  if (s.simulator) {
+    s.simulator.touchFocus();
+    return publicStatus();
+  }
+  if (!s.client) throw new Error("Connect to the camera first.");
+  await s.client.call("camera", "setTouchAFPosition", [px, py], "1.0", 15000);
+  s.status.focusStatus = "Focused";
   return publicStatus();
 }
 

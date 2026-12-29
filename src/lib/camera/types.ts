@@ -25,6 +25,14 @@ export type CameraStatus = {
   evStep: number;
   whiteBalance: string;
   focusMode: string;
+  selfTimer: number;
+  flashMode: string;
+  driveMode: string;
+  movieQuality: string;
+  wirelessFlash: string;
+  programShift: number;
+  programShiftMin: number;
+  programShiftMax: number;
   focusStatus: string | null;
   battery: string | null;
   batteryPercent: number | null;
@@ -41,6 +49,11 @@ export type CameraStatus = {
     aperture: string[];
     whiteBalance: string[];
     focusMode: string[];
+    selfTimer: string[];
+    flashMode: string[];
+    driveMode: string[];
+    movieQuality: string[];
+    wirelessFlash: string[];
   };
   captures: CaptureSummary[];
 };
@@ -54,6 +67,12 @@ export const SETTING_KEYS = [
   "ev",
   "whiteBalance",
   "focusMode",
+  "selfTimer",
+  "flashMode",
+  "driveMode",
+  "movieQuality",
+  "wirelessFlash",
+  "programShift",
 ] as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[number];
@@ -78,6 +97,14 @@ export function emptyStatus(): CameraStatus {
     evStep: 1,
     whiteBalance: "Auto WB",
     focusMode: "AF-S",
+    selfTimer: 0,
+    flashMode: "",
+    driveMode: "",
+    movieQuality: "",
+    wirelessFlash: "",
+    programShift: 0,
+    programShiftMin: 0,
+    programShiftMax: 0,
     focusStatus: null,
     battery: null,
     batteryPercent: null,
@@ -94,6 +121,11 @@ export function emptyStatus(): CameraStatus {
       aperture: [],
       whiteBalance: [],
       focusMode: [],
+      selfTimer: [],
+      flashMode: [],
+      driveMode: [],
+      movieQuality: [],
+      wirelessFlash: [],
     },
     captures: [],
   };

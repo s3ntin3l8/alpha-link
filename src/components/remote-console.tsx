@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +74,7 @@ export function RemoteConsole() {
   const [error, setError] = useState<string | null>(null);
   const [liveNonce, setLiveNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const holdQueue = useRef(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
@@ -210,6 +211,15 @@ export function RemoteConsole() {
   }
 
   const latest = status.captures[0];
+  const canTouchAf = status.availableApis.includes("setTouchAFPosition") || status.mode === "simulator";
+  const bulbReady =
+    status.shutter.toUpperCase() === "BULB" &&
+    (status.availableApis.includes("startBulbShooting") || status.mode === "simulator");
+  const burstReady =
+    /cont/i.test(status.driveMode) &&
+    (status.availableApis.includes("startContShooting") || status.mode === "simulator");
+  const showProgramShift =
+    status.exposureMode.toLowerCase().includes("program") && status.programShiftMax > status.programShiftMin;
 
   return (
     <main className="min-h-screen bg-[#0d0e0c] text-[#f3efe6]">
@@ -269,7 +279,19 @@ export function RemoteConsole() {
               src={`/api/liveview?session=${liveNonce}`}
               alt="Camera live view"
               className="aspect-[16/9] w-full object-contain"
+              onClick={(event) => {
+                if (!canTouchAf) return;
+                const box = event.currentTarget.getBoundingClientRect();
+                const x = ((event.clientX - box.left) / box.width) * 100;
+                const y = ((event.clientY - box.top) / box.height) * 100;
+                void run("touch", () => post("/api/touch-af", { x, y }));
+              }}
             />
+            {canTouchAf ? (
+              <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-[#f3efe6]">
+                Tap to focus
+              </div>
+            ) : null}
             {status.recording ? (
               <div className="absolute top-3 left-3 rounded-full bg-[#8f1d1d] px-3 py-1 text-xs tracking-wide">
                 REC {status.recordingSeconds}s
@@ -307,6 +329,26 @@ export function RemoteConsole() {
               >
                 {status.recording ? "Stop recording" : "Start recording"}
               </Button>
+            ) : bulbReady || burstReady ? (
+              <button
+                type="button"
+                className="grid size-20 place-items-center rounded-full border-[6px] border-[#f3efe6] bg-[#d7a15a] text-sm font-medium text-[#1a140c] disabled:opacity-50"
+                disabled={busy !== null && busy !== "hold"}
+                onPointerDown={() => {
+                  const path = bulbReady ? "/api/bulb" : "/api/burst";
+                  holdQueue.current = holdQueue.current.then(async () => {
+                    await run("hold", () => post(path, { active: true }));
+                  });
+                }}
+                onPointerUp={() => {
+                  const path = bulbReady ? "/api/bulb" : "/api/burst";
+                  holdQueue.current = holdQueue.current.then(async () => {
+                    await run("hold", () => post(path, { active: false }));
+                  });
+                }}
+              >
+                {bulbReady ? "Hold" : "Burst"}
+              </button>
             ) : (
               <button
                 type="button"
@@ -314,7 +356,7 @@ export function RemoteConsole() {
                 disabled={busy !== null}
                 onClick={() => void run("capture", () => post("/api/capture"))}
               >
-                {busy === "capture" ? "…" : "Shoot"}
+                {busy === "capture" ? "…" : status.selfTimer > 0 ? `${status.selfTimer}s` : "Shoot"}
               </button>
             )}
             <Button
@@ -413,6 +455,77 @@ export function RemoteConsole() {
             disabled={busy !== null}
             onChange={(value) => void changeSetting("focusMode", value)}
           />
+          {status.candidates.driveMode.length > 0 ? (
+            <SettingSelect
+              label="Drive mode"
+              value={status.driveMode}
+              options={status.candidates.driveMode}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("driveMode", value)}
+            />
+          ) : null}
+          {status.candidates.selfTimer.length > 0 ? (
+            <SettingSelect
+              label="Self-timer"
+              value={String(status.selfTimer)}
+              options={status.candidates.selfTimer}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("selfTimer", value)}
+            />
+          ) : null}
+          {status.candidates.flashMode.length > 0 ? (
+            <SettingSelect
+              label="Flash mode"
+              value={status.flashMode}
+              options={status.candidates.flashMode}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("flashMode", value)}
+            />
+          ) : null}
+          {status.candidates.wirelessFlash.length > 0 ? (
+            <SettingSelect
+              label="Wireless flash"
+              value={status.wirelessFlash}
+              options={status.candidates.wirelessFlash}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("wirelessFlash", value)}
+            />
+          ) : null}
+          {status.candidates.movieQuality.length > 0 ? (
+            <SettingSelect
+              label="Movie quality"
+              value={status.movieQuality}
+              options={status.candidates.movieQuality}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("movieQuality", value)}
+            />
+          ) : null}
+          {showProgramShift ? (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-[#b7b1a4] uppercase">
+                <span>Program shift</span>
+                <span className="font-mono tracking-normal text-[#f3efe6] normal-case">{status.programShift}</span>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+                  disabled={busy !== null || status.programShift <= status.programShiftMin}
+                  onClick={() => void changeSetting("programShift", String(status.programShift - 1))}
+                >
+                  Shift −
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+                  disabled={busy !== null || status.programShift >= status.programShiftMax}
+                  onClick={() => void changeSetting("programShift", String(status.programShift + 1))}
+                >
+                  Shift +
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <div className="grid gap-2">
             <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-[#b7b1a4] uppercase">
               <span>Compensation index</span>
@@ -435,9 +548,18 @@ export function RemoteConsole() {
             />
           </div>
           <p className="text-xs leading-5 text-[#8f897c]">
-            Available choices come from the camera. A setting the body locks in the current mode
-            stays visible and unchanged if the camera rejects it.
+            Available choices come from the camera. A control stays hidden until the body lists it.
+            Set the shutter to BULB for a held exposure, or choose a continuous drive mode and hold
+            the shutter for a burst.
           </p>
+          {status.availableApis.length > 0 ? (
+            <details className="text-xs leading-5 text-[#8f897c]">
+              <summary className="cursor-pointer text-[#b7b1a4]">
+                {status.availableApis.length} camera commands available now
+              </summary>
+              <p className="mt-2 break-words">{status.availableApis.join(", ")}</p>
+            </details>
+          ) : null}
         </aside>
       </div>
     </main>

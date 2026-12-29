@@ -1,0 +1,65 @@
+# A7R III Remote
+
+A local remote for a Sony A7R III. It covers the part of Imaging Edge Mobile that matters at the camera: join the body over Wi-Fi, watch live view, change exposure, focus, and fire the shutter.
+
+This project is not affiliated with Sony. Imaging Edge, Alpha, and A7R III are trademarks of Sony.
+
+## What works
+
+The A7R III does not use Sony's current Camera Remote SDK. That SDK starts at later bodies such as the A7R IV. This app uses the camera's built-in Wi-Fi remote service instead, the JSON command API that Imaging Edge Mobile and other third-party remotes have used with this generation.
+
+On a computer that has joined the camera network, the app can:
+
+- Find the camera and start remote shooting mode
+- Show live view
+- Half-press to focus, then take a still
+- Start and stop movie recording
+- Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, and exposure compensation when the body offers those controls
+- Keep the preview JPEG from each shot taken in the current session
+
+A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter.
+
+## What this does not replace yet
+
+Imaging Edge Mobile also transfers pictures from the card, pairs over Bluetooth for location tags, joins Wi-Fi from a QR code or NFC, and can keep transferring in the background. Those need a phone app and radio access this local page does not have.
+
+USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
+
+A page opened on the public internet cannot reach the camera. The camera only answers on its own Wi-Fi, usually at `192.168.122.1`.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Then open the local address printed by the dev server.
+
+To try the controls first, choose **Open the simulator**.
+
+To use the A7R III:
+
+1. Set Airplane Mode to Off.
+2. MENU → Network → Ctrl w/ Smartphone → On.
+3. MENU → Network → Ctrl w/ Smartphone → Connection.
+4. If the screen shows a QR code, press Delete to show the SSID and password.
+5. Join that `DIRECT-` Wi-Fi network from the computer running this app. The computer will lose its normal internet connection while it is joined.
+6. Choose **Connect to A7R III**. Leave the address as `192.168.122.1` unless the camera shows a different one.
+
+The camera has to stay in that remote connection screen. If a command is rejected, the dial or menu on the body is often locking that setting.
+
+## Scripts
+
+```bash
+npm run dev
+npm run build
+npm test
+npm run lint
+```
+
+## Notes
+
+- Stills are saved on the camera card. The pictures in the session strip are the preview images the camera returns after the shot.
+- Only local camera addresses are accepted, so the app cannot be pointed at an arbitrary website.
+- Firmware 3.10 is the last A7R III system software Sony published. Remote control is built into that firmware; the old PlayMemories camera app is not required.

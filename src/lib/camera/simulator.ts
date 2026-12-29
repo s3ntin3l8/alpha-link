@@ -1,0 +1,289 @@
+import { encode } from "jpeg-js";
+import { emptyStatus, type CameraStatus, type SettingKey } from "./types";
+
+const WIDTH = 640;
+const HEIGHT = 360;
+
+const ISO = ["AUTO", "100", "200", "400", "800", "1600", "3200", "6400", "12800", "25600"];
+const SHUTTER = ['30"', '15"', '8"', '4"', '2"', '1"', "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000"];
+const APERTURE = ["2.8", "4.0", "5.6", "8.0", "11", "16", "22"];
+const EXPOSURE = ["Program Auto", "Aperture", "Shutter", "Manual"];
+const WB = ["Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluor.: Day White", "Flash"];
+const FOCUS = ["AF-S", "AF-C", "AF-A", "DMF", "MF"];
+
+const FONT: Record<string, number[]> = {
+  " ": [0, 0, 0, 0, 0],
+  "0": [0x3e, 0x51, 0x49, 0x45, 0x3e],
+  "1": [0x00, 0x42, 0x7f, 0x40, 0x00],
+  "2": [0x42, 0x61, 0x51, 0x49, 0x46],
+  "3": [0x21, 0x41, 0x45, 0x4b, 0x31],
+  "4": [0x18, 0x14, 0x12, 0x7f, 0x10],
+  "5": [0x27, 0x45, 0x45, 0x45, 0x39],
+  "6": [0x3c, 0x4a, 0x49, 0x49, 0x30],
+  "7": [0x01, 0x71, 0x09, 0x05, 0x03],
+  "8": [0x36, 0x49, 0x49, 0x49, 0x36],
+  "9": [0x06, 0x49, 0x49, 0x29, 0x1e],
+  A: [0x7e, 0x11, 0x11, 0x11, 0x7e],
+  B: [0x7f, 0x49, 0x49, 0x49, 0x36],
+  C: [0x3e, 0x41, 0x41, 0x41, 0x22],
+  D: [0x7f, 0x41, 0x41, 0x22, 0x1c],
+  E: [0x7f, 0x49, 0x49, 0x49, 0x41],
+  F: [0x7f, 0x09, 0x09, 0x09, 0x01],
+  G: [0x3e, 0x41, 0x49, 0x49, 0x7a],
+  H: [0x7f, 0x08, 0x08, 0x08, 0x7f],
+  I: [0x00, 0x41, 0x7f, 0x41, 0x00],
+  L: [0x7f, 0x40, 0x40, 0x40, 0x40],
+  M: [0x7f, 0x02, 0x0c, 0x02, 0x7f],
+  N: [0x7f, 0x04, 0x08, 0x10, 0x7f],
+  O: [0x3e, 0x41, 0x41, 0x41, 0x3e],
+  P: [0x7f, 0x09, 0x09, 0x09, 0x06],
+  R: [0x7f, 0x09, 0x19, 0x29, 0x46],
+  S: [0x46, 0x49, 0x49, 0x49, 0x31],
+  T: [0x01, 0x01, 0x7f, 0x01, 0x01],
+  U: [0x3f, 0x40, 0x40, 0x40, 0x3f],
+  V: [0x1f, 0x20, 0x40, 0x20, 0x1f],
+  W: [0x3f, 0x40, 0x38, 0x40, 0x3f],
+  Y: [0x07, 0x08, 0x70, 0x08, 0x07],
+  "/": [0x20, 0x10, 0x08, 0x04, 0x02],
+  "-": [0x08, 0x08, 0x08, 0x08, 0x08],
+  ".": [0x00, 0x60, 0x60, 0x00, 0x00],
+  ":": [0x00, 0x36, 0x36, 0x00, 0x00],
+  '"': [0x00, 0x07, 0x00, 0x07, 0x00],
+};
+
+type SimState = {
+  status: CameraStatus;
+  startedAt: number;
+  focusUntil: number;
+  captures: Map<string, Buffer>;
+  seq: number;
+};
+
+function put(data: Buffer, x: number, y: number, r: number, g: number, b: number) {
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return;
+  const i = (y * WIDTH + x) * 4;
+  data[i] = r;
+  data[i + 1] = g;
+  data[i + 2] = b;
+  data[i + 3] = 255;
+}
+
+function drawText(data: Buffer, text: string, x: number, y: number, scale: number, color: [number, number, number]) {
+  let cursor = x;
+  for (const raw of text.toUpperCase()) {
+    const glyph = FONT[raw] ?? FONT[" "];
+    for (let col = 0; col < 5; col++) {
+      for (let row = 0; row < 7; row++) {
+        if ((glyph[col] >> row) & 1) {
+          for (let sy = 0; sy < scale; sy++) {
+            for (let sx = 0; sx < scale; sx++) {
+              put(data, cursor + col * scale + sx, y + row * scale + sy, color[0], color[1], color[2]);
+            }
+          }
+        }
+      }
+    }
+    cursor += 6 * scale;
+  }
+}
+
+function renderFrame(state: SimState, captured = false): Buffer {
+  const data = Buffer.alloc(WIDTH * HEIGHT * 4);
+  const t = (Date.now() - state.startedAt) / 1000;
+  const isoBoost = state.status.iso === "AUTO" ? 1 : Math.min(2.2, Number(state.status.iso) / 800 || 1);
+  const ev = 1 + state.status.ev * 0.08;
+
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      const sky = y < 210;
+      let r: number;
+      let g: number;
+      let b: number;
+      if (sky) {
+        const haze = y / 210;
+        r = 28 + haze * 70;
+        g = 42 + haze * 48;
+        b = 78 + haze * 20;
+        const sunX = 470 + Math.sin(t * 0.15) * 18;
+        const sunY = 78;
+        const d = Math.hypot(x - sunX, y - sunY);
+        if (d < 28) {
+          r = 255;
+          g = 214;
+          b = 140;
+        } else if (d < 70) {
+          const glow = 1 - (d - 28) / 42;
+          r += glow * 90;
+          g += glow * 50;
+          b += glow * 10;
+        }
+      } else {
+        const ridge = 210 + Math.sin(x * 0.02 + t * 0.2) * 10 + Math.sin(x * 0.007) * 16;
+        if (y < ridge) {
+          r = 36;
+          g = 48;
+          b = 42;
+        } else {
+          const water = Math.sin(x * 0.08 + t * 1.4 + y * 0.04) * 8;
+          r = 18 + water;
+          g = 46 + water;
+          b = 58 + water * 0.4;
+        }
+      }
+      r = Math.max(0, Math.min(255, r * ev * (0.85 + isoBoost * 0.08)));
+      g = Math.max(0, Math.min(255, g * ev));
+      b = Math.max(0, Math.min(255, b * ev));
+      if (captured) {
+        r = Math.min(255, r + 40);
+        g = Math.min(255, g + 40);
+        b = Math.min(255, b + 40);
+      }
+      put(data, x, y, r, g, b);
+    }
+  }
+
+  const focused = state.status.focusStatus === "Focused";
+  const box = focused ? [120, 220, 120] : [230, 210, 90];
+  const cx = 320;
+  const cy = 168;
+  for (let i = -28; i <= 28; i++) {
+    put(data, cx + i, cy - 20, box[0], box[1], box[2]);
+    put(data, cx + i, cy + 20, box[0], box[1], box[2]);
+    put(data, cx - 28, cy + i * 0.7, box[0], box[1], box[2]);
+    put(data, cx + 28, cy + i * 0.7, box[0], box[1], box[2]);
+  }
+
+  drawText(data, "A7R III SIM", 16, 16, 2, [236, 232, 220]);
+  drawText(
+    data,
+    `${state.status.exposureMode.slice(0, 1)}  ${state.status.shutter}  F${state.status.aperture}  ISO ${state.status.iso}`,
+    16,
+    HEIGHT - 28,
+    2,
+    [244, 236, 210],
+  );
+  if (state.status.recording) {
+    drawText(data, `REC ${state.status.recordingSeconds}`, 16, 40, 2, [240, 70, 70]);
+  }
+
+  return encode({ data, width: WIDTH, height: HEIGHT }, 72).data;
+}
+
+export function createSimulator() {
+  const status = emptyStatus();
+  status.connected = true;
+  status.mode = "simulator";
+  status.model = "ILCE-7RM3 (simulator)";
+  status.host = "simulator";
+  status.endpoint = "simulator";
+  status.apiVersion = "simulator";
+  status.cameraStatus = "IDLE";
+  status.exposureMode = "Manual";
+  status.liveview = true;
+  status.battery = "Battery charged";
+  status.batteryPercent = 86;
+  status.availableApis = ["actTakePicture", "startLiveview", "startMovieRec", "setIsoSpeedRate"];
+  status.candidates = {
+    shootMode: ["still", "movie"],
+    exposureMode: EXPOSURE,
+    iso: ISO,
+    shutter: SHUTTER,
+    aperture: APERTURE,
+    whiteBalance: WB,
+    focusMode: FOCUS,
+  };
+
+  const state: SimState = {
+    status,
+    startedAt: Date.now(),
+    focusUntil: 0,
+    captures: new Map(),
+    seq: 0,
+  };
+
+  return {
+    status: () => {
+      if (state.status.recording) {
+        state.status.recordingSeconds = Math.floor((Date.now() - state.startedAt) / 1000) % 3600;
+      }
+      if (state.focusUntil && Date.now() > state.focusUntil && state.status.focusStatus === "Focusing") {
+        state.status.focusStatus = "Focused";
+      }
+      state.status.captures = [...state.captures.keys()].map((id) => ({
+        id,
+        takenAt: id,
+        kind: "still" as const,
+      }));
+      return state.status;
+    },
+    nextFrame: () => {
+      state.seq += 1;
+      return renderFrame(state);
+    },
+    setSetting: (key: SettingKey, value: string) => {
+      const current = state.status;
+      if (key === "ev") {
+        const n = Number(value);
+        if (!Number.isFinite(n)) throw new Error("Exposure compensation must be a number.");
+        current.ev = Math.max(current.evMin, Math.min(current.evMax, Math.round(n)));
+        return;
+      }
+      const allowed = current.candidates[key];
+      if (allowed && !allowed.includes(value)) {
+        throw new Error(`${value} is not available for ${key}.`);
+      }
+      if (key === "shootMode") current.shootMode = value;
+      if (key === "exposureMode") current.exposureMode = value;
+      if (key === "iso") current.iso = value;
+      if (key === "shutter") current.shutter = value;
+      if (key === "aperture") current.aperture = value;
+      if (key === "whiteBalance") current.whiteBalance = value;
+      if (key === "focusMode") current.focusMode = value;
+      if (key === "shootMode" && value === "still" && current.recording) {
+        current.recording = false;
+        current.cameraStatus = "IDLE";
+      }
+    },
+    halfPress: () => {
+      state.status.focusStatus = "Focusing";
+      state.focusUntil = Date.now() + 450;
+      state.status.cameraStatus = "IDLE";
+    },
+    cancelHalfPress: () => {
+      if (state.status.focusStatus === "Focusing") state.status.focusStatus = null;
+    },
+    capture: async () => {
+      if (state.status.shootMode !== "still") {
+        throw new Error("Switch to still mode before taking a picture.");
+      }
+      state.status.cameraStatus = "StillCapturing";
+      state.status.focusStatus = "Focused";
+      await new Promise((resolve) => setTimeout(resolve, 280));
+      const jpeg = renderFrame(state, true);
+      const id = new Date().toISOString();
+      state.captures.set(id, jpeg);
+      if (state.captures.size > 24) {
+        const oldest = state.captures.keys().next().value;
+        if (oldest) state.captures.delete(oldest);
+      }
+      state.status.cameraStatus = "IDLE";
+      state.status.batteryPercent = Math.max(1, (state.status.batteryPercent ?? 86) - 1);
+      return id;
+    },
+    startMovie: () => {
+      state.status.shootMode = "movie";
+      state.status.recording = true;
+      state.status.cameraStatus = "MovieRecording";
+      state.startedAt = Date.now();
+      state.status.recordingSeconds = 0;
+    },
+    stopMovie: () => {
+      state.status.recording = false;
+      state.status.cameraStatus = "IDLE";
+      state.status.recordingSeconds = 0;
+    },
+    getCapture: (id: string) => state.captures.get(id) ?? null,
+  };
+}
+
+export type Simulator = ReturnType<typeof createSimulator>;

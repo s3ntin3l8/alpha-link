@@ -74,6 +74,7 @@ export function RemoteConsole() {
   const [error, setError] = useState<string | null>(null);
   const [liveNonce, setLiveNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const holdQueue = useRef(Promise.resolve());
 
   useEffect(() => {
@@ -235,7 +236,7 @@ export function RemoteConsole() {
             <Badge className="bg-[#1d3328] text-[#b7e0c4]">{status.host}</Badge>
           )}
           <Badge variant="outline" className="border-[#3a3832] text-[#ddd6c8]">
-            {status.cameraStatus}
+            {statusLabel(status.cameraStatus)}
           </Badge>
           {status.batteryPercent !== null ? (
             <Badge variant="outline" className="border-[#3a3832] text-[#ddd6c8]">
@@ -354,9 +355,24 @@ export function RemoteConsole() {
                 type="button"
                 className="grid size-20 place-items-center rounded-full border-[6px] border-[#f3efe6] bg-[#d7a15a] text-sm font-medium text-[#1a140c] disabled:opacity-50"
                 disabled={busy !== null}
-                onClick={() => void run("capture", () => post("/api/capture"))}
+                onClick={() => {
+                  if (status.selfTimer > 0) {
+                    setCountdown(status.selfTimer);
+                    const started = Date.now();
+                    const timer = window.setInterval(() => {
+                      const left = status.selfTimer - Math.floor((Date.now() - started) / 1000);
+                      if (left <= 0) {
+                        window.clearInterval(timer);
+                        setCountdown(null);
+                      } else {
+                        setCountdown(left);
+                      }
+                    }, 200);
+                  }
+                  void run("capture", () => post("/api/capture")).finally(() => setCountdown(null));
+                }}
               >
-                {busy === "capture" ? "…" : status.selfTimer > 0 ? `${status.selfTimer}s` : "Shoot"}
+                {countdown !== null ? countdown : busy === "capture" ? "…" : status.selfTimer > 0 ? `${status.selfTimer}s` : "Shoot"}
               </button>
             )}
             <Button
@@ -564,6 +580,14 @@ export function RemoteConsole() {
       </div>
     </main>
   );
+}
+
+function statusLabel(status: string) {
+  if (status === "StillCapturing") return "Capturing";
+  if (status === "StillSaving") return "Saving";
+  if (status === "MovieRecording") return "Recording";
+  if (status === "IDLE") return "Ready";
+  return status;
 }
 
 function Readout({ label, value }: { label: string; value: string }) {

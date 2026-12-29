@@ -301,7 +301,8 @@ export function createSimulator() {
       }
       state.status.cameraStatus = "StillCapturing";
       state.status.focusStatus = "Focused";
-      await new Promise((resolve) => setTimeout(resolve, 280));
+      const delayMs = Math.max(280, state.status.selfTimer * 1000);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
       const jpeg = renderFrame(state, true);
       const id = new Date().toISOString();
       state.captures.set(id, jpeg);
@@ -326,7 +327,8 @@ export function createSimulator() {
       state.status.recordingSeconds = 0;
     },
     touchFocus: () => {
-      state.status.focusStatus = "Focused";
+      state.status.focusStatus = "Focusing";
+      state.focusUntil = Date.now() + 400;
     },
     startBulb: () => {
       state.status.cameraStatus = "StillCapturing";

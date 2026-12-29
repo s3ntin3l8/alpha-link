@@ -1,0 +1,112 @@
+package dev.alpharemote.app.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import dev.alpharemote.app.camera.CameraStatus
+import dev.alpharemote.app.ui.theme.AlphaRemoteTheme
+import org.junit.Rule
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+
+class RemoteScreenSnapshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.PIXEL_6,
+        theme = "android:Theme.Material.NoActionBar",
+    )
+
+    @Test
+    fun connectScreen() {
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                ConnectScreen(CameraStatus(), onConnect = {}, onSimulator = {})
+            }
+        }
+    }
+
+    @Test
+    fun remoteScreenShowsSliders() {
+        snapshotRemote()
+    }
+
+    @Test
+    fun remoteScreenWideLayout() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.NEXUS_10)
+        snapshotRemote()
+    }
+
+    private fun snapshotRemote() {
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                RemoteScreen(
+                    status = previewStatus(),
+                    frame = previewFrame(),
+                    onDisconnect = {},
+                    onSetting = { _, _ -> },
+                    onHalfPress = {},
+                    onTouchFocus = { _, _ -> },
+                    onCapture = {},
+                    onBulb = {},
+                    onBurst = {},
+                    onRecording = {},
+                )
+            }
+        }
+    }
+
+    private fun previewStatus() = CameraStatus(
+        connected = true,
+        simulator = true,
+        model = "ILCE-7RM3 (simulator)",
+        cameraStatus = "IDLE",
+        exposureMode = "Manual",
+        iso = "400",
+        shutter = "1/125",
+        aperture = "5.6",
+        ev = 0,
+        whiteBalance = "Auto WB",
+        focusMode = "AF-S",
+        selfTimer = 0,
+        flashMode = "off",
+        driveMode = "Single",
+        movieQuality = "30p 50M",
+        wirelessFlash = "off",
+        batteryPercent = 86,
+        focusStatus = "Focused",
+        exposureModes = listOf("Program Auto", "Aperture", "Shutter", "Manual"),
+        isos = listOf("AUTO", "100", "200", "400", "800", "1600", "3200"),
+        shutters = listOf("BULB", "1/30", "1/60", "1/125", "1/250", "1/500"),
+        apertures = listOf("2.8", "4.0", "5.6", "8.0", "11"),
+        whiteBalances = listOf("Auto WB", "Daylight", "Shade", "Cloudy"),
+        focusModes = listOf("AF-S", "AF-C", "MF"),
+        selfTimers = listOf("0", "2", "5", "10"),
+        flashModes = listOf("off", "auto", "on"),
+        driveModes = listOf("Single", "Continuous"),
+        movieQualities = listOf("60p 50M", "30p 50M", "24p 50M"),
+        wirelessFlashes = listOf("off", "on"),
+        availableApis = listOf("setTouchAFPosition", "startBulbShooting", "startContShooting"),
+    )
+
+    private fun previewFrame(): ByteArray {
+        val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.rgb(36, 52, 92)
+        canvas.drawRect(0f, 0f, 640f, 210f, paint)
+        paint.color = Color.rgb(255, 214, 140)
+        canvas.drawCircle(470f, 78f, 26f, paint)
+        paint.color = Color.rgb(28, 46, 52)
+        canvas.drawRect(0f, 210f, 640f, 360f, paint)
+        paint.color = Color.rgb(244, 236, 210)
+        paint.textSize = 28f
+        canvas.drawText("A7R III SIM", 20f, 40f, paint)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+}

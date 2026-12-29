@@ -31,9 +31,16 @@ Some controls from older Sony bodies are often missing on this generation, inclu
 
 ## Android
 
-The useful Android app is a native Kotlin app, not a wrapped copy of this page. The phone joins the camera Wi-Fi and talks to `192.168.122.1` directly. It has to bind that traffic to the camera network, or Android sends the commands out over mobile data. A browser page on the phone cannot do that reliably: the camera does not allow browser cross-origin calls, and the live view is a Sony packet stream rather than a normal video.
+The phone app lives in `android/`. It is a native Kotlin app with Material 3. Join the camera Wi-Fi, open Alpha Remote, and connect to `192.168.122.1`. The app binds camera traffic to the Wi-Fi network so Android does not send the commands out over mobile data.
 
-A Capacitor shell can reuse this screen, but it still needs native code for Wi-Fi binding, the live-view stream, and later Bluetooth. Native Kotlin is the shorter path to something that behaves like Imaging Edge on the phone.
+Shutter speed, aperture, ISO, compensation, self-timer, movie quality, and program shift are sliders. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone. The simulator button works without the camera.
 
 A page opened on the public internet cannot reach the camera. The camera only answers on its own Wi-Fi, usually at `192.168.122.1`.
 

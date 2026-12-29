@@ -1,0 +1,578 @@
+package dev.alpharemote.app.camera
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class CameraController(private val context: Context) {
+    private val scope = CoroutineScope(Dispatchers.IO)
+    private val _status = MutableStateFlow(CameraStatus())
+    val status: StateFlow<CameraStatus> = _status
+    private val _frame = MutableStateFlow<ByteArray?>(null)
+    val frame: StateFlow<ByteArray?> = _frame
+
+    private var client: SonyClient? = null
+    private var simulator: Simulator? = null
+    private var liveJob: Job? = null
+    private var pollJob: Job? = null
+    private val mutations = Mutex()
+    private var http = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun connectSimulator() = withContext(Dispatchers.IO) {
+        disconnect()
+        val sim = Simulator()
+        simulator = sim
+        _status.value = sim.snapshot()
+        startSimulatorLoop(sim)
+    }
+
+    suspend fun connectCamera(host: String) = withContext(Dispatchers.IO) {
+        try {
+            openCamera(host)
+        } catch (error: Exception) {
+            disconnect()
+            _status.value = CameraStatus(error = error.message ?: "Could not connect.")
+        }
+    }
+
+    private suspend fun openCamera(host: String) {
+        disconnect()
+        bindCameraNetwork()
+        val found = SonyClient.discover(host, http)
+        client = found
+        try {
+            found.call("startRecMode")
+        } catch (_: Exception) {
+        }
+        var next = CameraStatus(
+            connected = true,
+            model = "ILCE-7RM3",
+            host = found.host,
+            cameraStatus = "IDLE",
+        )
+        next = readIdentity(found, next)
+        next = refresh(found, next)
+        _status.value = next
+        startLiveview(found)
+        startPolling(found)
+    }
+
+    suspend fun disconnect() = withContext(Dispatchers.IO) {
+        liveJob?.cancel()
+        pollJob?.cancel()
+        liveJob = null
+        pollJob = null
+        client?.let {
+            runCatching { it.call("stopLiveview") }
+            runCatching { it.call("stopRecMode") }
+        }
+        client = null
+        simulator = null
+        _frame.value = null
+        _status.value = CameraStatus()
+        unbindNetwork()
+    }
+
+    suspend fun setSetting(key: String, value: String) = mutate(showBusy = false) {
+        simulator?.let {
+            it.set(key, value)
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        when (key) {
+            "shootMode" -> camera.call("setShootMode", JSONArray().put(value))
+            "exposureMode" -> camera.call("setExposureMode", JSONArray().put(value))
+            "iso" -> camera.call("setIsoSpeedRate", JSONArray().put(value))
+            "shutter" -> camera.call("setShutterSpeed", JSONArray().put(value))
+            "aperture" -> camera.call("setFNumber", JSONArray().put(value))
+            "ev" -> camera.call("setExposureCompensation", JSONArray().put(value.toInt()))
+            "whiteBalance" -> camera.call("setWhiteBalance", JSONArray().put(value).put(false).put(0))
+            "focusMode" -> camera.call("setFocusMode", JSONArray().put(value))
+            "selfTimer" -> camera.call("setSelfTimer", JSONArray().put(value.toInt()))
+            "flashMode" -> camera.call("setFlashMode", JSONArray().put(value))
+            "driveMode" -> camera.call(
+                "setContShootingMode",
+                JSONArray().put(JSONObject().put("contShootingMode", value)),
+            )
+            "movieQuality" -> camera.call("setMovieQuality", JSONArray().put(value))
+            "wirelessFlash" -> camera.call("setWirelessFlashSetting", JSONArray().put(value))
+            "programShift" -> camera.call("setProgramShift", JSONArray().put(value.toInt()))
+        }
+        var next = refresh(camera, _status.value)
+        if (key == "programShift") next = next.copy(programShift = value.toInt())
+        next
+    }
+
+    suspend fun halfPress(active: Boolean) = mutate {
+        simulator?.let {
+            it.halfPress(active)
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        camera.call(if (active) "actHalfPressShutter" else "cancelHalfPressShutter")
+        _status.value
+    }
+
+    suspend fun touchFocus(x: Float, y: Float) = mutate {
+        simulator?.let {
+            it.touchFocus()
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        camera.call("setTouchAFPosition", JSONArray().put(x.toDouble()).put(y.toDouble()), timeoutMs = 15000)
+        _status.value.copy(focusStatus = "Focused")
+    }
+
+    suspend fun capture() = mutate(showCountdown = true) {
+        simulator?.let {
+            val jpeg = it.capture()
+            _frame.value = jpeg
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        if (_status.value.shootMode != "still") {
+            camera.call("setShootMode", JSONArray().put("still"))
+        }
+        runCatching { camera.call("actHalfPressShutter") }
+        delay(350)
+        val timeout = 45000L + _status.value.selfTimer * 1000L
+        val result = try {
+            camera.call("actTakePicture", timeoutMs = timeout)
+        } catch (error: SonyCameraException) {
+            if (error.code == 40403) camera.call("awaitTakePicture", timeoutMs = timeout) else throw error
+        }
+        runCatching { camera.call("cancelHalfPressShutter") }
+        storePostview(camera, result)
+        refresh(camera, _status.value)
+    }
+
+    suspend fun setBulb(active: Boolean) = mutate {
+        simulator?.let {
+            if (active) it.startBulb() else {
+                _frame.value = it.stopBulb()
+            }
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        if (active) {
+            camera.call("startBulbShooting", timeoutMs = 15000)
+            _status.value.copy(cameraStatus = "StillCapturing")
+        } else {
+            val result = camera.call("stopBulbShooting", timeoutMs = 45000)
+            storePostview(camera, result)
+            _status.value.copy(cameraStatus = "IDLE")
+        }
+    }
+
+    suspend fun setBurst(active: Boolean) = mutate {
+        simulator?.let {
+            if (!active) {
+                _frame.value = it.capture()
+            }
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        if (active) {
+            camera.call("startContShooting", timeoutMs = 15000)
+            _status.value.copy(cameraStatus = "StillCapturing")
+        } else {
+            val result = camera.call("stopContShooting", timeoutMs = 45000)
+            storePostview(camera, result)
+            _status.value.copy(cameraStatus = "IDLE")
+        }
+    }
+
+    suspend fun setRecording(recording: Boolean) = mutate {
+        simulator?.let {
+            it.setRecording(recording)
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        if (recording) {
+            if (_status.value.shootMode != "movie") camera.call("setShootMode", JSONArray().put("movie"))
+            camera.call("startMovieRec")
+            _status.value.copy(shootMode = "movie", recording = true, cameraStatus = "MovieRecording")
+        } else {
+            camera.call("stopMovieRec")
+            _status.value.copy(recording = false, cameraStatus = "IDLE")
+        }
+    }
+
+    private suspend fun mutate(
+        showCountdown: Boolean = false,
+        showBusy: Boolean = true,
+        block: suspend () -> CameraStatus,
+    ) {
+        mutations.withLock {
+            if (showBusy) {
+                _status.value = _status.value.copy(
+                    busy = true,
+                    error = null,
+                    countdown = if (showCountdown && _status.value.selfTimer > 0) _status.value.selfTimer else null,
+                )
+            } else {
+                _status.value = _status.value.copy(error = null)
+            }
+            val ticker = if (showCountdown && _status.value.selfTimer > 0) {
+                scope.launch {
+                    var left = _status.value.selfTimer
+                    while (left > 0 && isActive) {
+                        _status.value = _status.value.copy(countdown = left)
+                        delay(1000)
+                        left -= 1
+                    }
+                }
+            } else {
+                null
+            }
+            try {
+                val next = withContext(Dispatchers.IO) { block() }
+                _status.value = next.copy(busy = false, countdown = null, error = null)
+            } catch (error: Exception) {
+                _status.value = _status.value.copy(
+                    busy = false,
+                    countdown = null,
+                    error = error.message ?: "The camera request failed.",
+                )
+            } finally {
+                ticker?.cancel()
+            }
+        }
+    }
+
+    private fun startSimulatorLoop(sim: Simulator) {
+        liveJob = scope.launch {
+            while (isActive) {
+                _frame.value = sim.frame()
+                _status.value = sim.snapshot().copy(busy = _status.value.busy, countdown = _status.value.countdown, error = _status.value.error)
+                delay(140)
+            }
+        }
+    }
+
+    private fun startLiveview(camera: SonyClient) {
+        liveJob = scope.launch {
+            try {
+                val result = camera.call("startLiveview")
+                val url = (result as? JSONArray)?.optString(0).orEmpty()
+                if (url.isBlank()) throw SonyCameraException("The camera did not return a live view address.")
+                camera.openLiveview(url).use { response ->
+                    val input = response.body!!.byteStream()
+                    var buffer = ByteArray(0)
+                    val chunk = ByteArray(16 * 1024)
+                    while (isActive) {
+                        val read = input.read(chunk)
+                        if (read <= 0) break
+                        buffer += chunk.copyOf(read)
+                        val (packets, rest) = LiveviewParser.takePackets(buffer)
+                        buffer = rest
+                        packets.lastOrNull { it.jpeg != null }?.jpeg?.let { _frame.value = it }
+                        if (buffer.size > 2_000_000) buffer = ByteArray(0)
+                    }
+                }
+            } catch (error: Exception) {
+                if (isActive) {
+                    _status.value = _status.value.copy(error = error.message ?: "Live view stopped.")
+                }
+            }
+        }
+    }
+
+    private fun startPolling(camera: SonyClient) {
+        pollJob = scope.launch {
+            while (isActive) {
+                runCatching {
+                    val event = try {
+                        camera.call("getEvent", JSONArray().put(false), version = "1.2", timeoutMs = 4000)
+                    } catch (_: Exception) {
+                        camera.call("getEvent", JSONArray().put(false), version = "1.0", timeoutMs = 4000)
+                    }
+                    _status.update { current ->
+                        applyEvent(current, event).copy(
+                            busy = current.busy,
+                            countdown = current.countdown,
+                            error = current.error,
+                            captures = current.captures,
+                        )
+                    }
+                }
+                delay(700)
+            }
+        }
+    }
+
+    private fun readIdentity(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val info = camera.call("getApplicationInfo") as? JSONArray
+            status.copy(
+                model = info?.optString(0).orEmpty().ifBlank { status.model },
+            )
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun refresh(camera: SonyClient, status: CameraStatus): CameraStatus {
+        var next = status
+        next = readPair(camera, "getAvailableShootMode", next) { s, current, _ -> s.copy(shootMode = current.ifBlank { s.shootMode }) }
+        next = readPair(camera, "getAvailableExposureMode", next) { s, current, options -> s.copy(exposureMode = current, exposureModes = options) }
+        next = readPair(camera, "getAvailableIsoSpeedRate", next) { s, current, options -> s.copy(iso = current, isos = options) }
+        next = readPair(camera, "getAvailableShutterSpeed", next) { s, current, options -> s.copy(shutter = current, shutters = options) }
+        next = readPair(camera, "getAvailableFNumber", next) { s, current, options -> s.copy(aperture = current, apertures = options) }
+        next = readWhiteBalance(camera, next)
+        next = readPair(camera, "getAvailableFocusMode", next) { s, current, options -> s.copy(focusMode = current, focusModes = options) }
+        next = readSelfTimer(camera, next)
+        next = readPair(camera, "getAvailableFlashMode", next) { s, current, options -> s.copy(flashMode = current, flashModes = options) }
+        next = readDrive(camera, next)
+        next = readPair(camera, "getAvailableMovieQuality", next) { s, current, options -> s.copy(movieQuality = current, movieQualities = options) }
+        next = readPair(camera, "getAvailableWirelessFlashSetting", next) { s, current, options -> s.copy(wirelessFlash = current, wirelessFlashes = options) }
+        next = readEv(camera, next)
+        next = readProgramShift(camera, next)
+        next = readApis(camera, next)
+        return next
+    }
+
+    private fun readPair(
+        camera: SonyClient,
+        method: String,
+        status: CameraStatus,
+        apply: (CameraStatus, String, List<String>) -> CameraStatus,
+    ): CameraStatus {
+        return try {
+            val result = camera.call(method) as? JSONArray ?: return status
+            val current = result.optString(0)
+            val options = jsonStrings(result.optJSONArray(1))
+            if (current.isBlank() && options.isEmpty()) status else apply(status, current.ifBlank { statusValue(status, method) }, options)
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun statusValue(status: CameraStatus, method: String): String = when (method) {
+        "getAvailableExposureMode" -> status.exposureMode
+        "getAvailableIsoSpeedRate" -> status.iso
+        "getAvailableShutterSpeed" -> status.shutter
+        "getAvailableFNumber" -> status.aperture
+        "getAvailableFocusMode" -> status.focusMode
+        "getAvailableFlashMode" -> status.flashMode
+        "getAvailableMovieQuality" -> status.movieQuality
+        "getAvailableWirelessFlashSetting" -> status.wirelessFlash
+        else -> ""
+    }
+
+    private fun readWhiteBalance(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getAvailableWhiteBalance") as? JSONArray ?: return status
+            val current = result.optJSONObject(0)?.optString("whiteBalanceMode").orEmpty()
+            val options = mutableListOf<String>()
+            val array = result.optJSONArray(1)
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val mode = array.optJSONObject(i)?.optString("whiteBalanceMode").orEmpty()
+                    if (mode.isNotBlank()) options += mode
+                }
+            }
+            status.copy(
+                whiteBalance = current.ifBlank { status.whiteBalance },
+                whiteBalances = options.ifEmpty { status.whiteBalances },
+            )
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readSelfTimer(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getAvailableSelfTimer") as? JSONArray ?: return status
+            val options = mutableListOf<String>()
+            val array = result.optJSONArray(1)
+            if (array != null) {
+                for (i in 0 until array.length()) options += array.optInt(i).toString()
+            }
+            status.copy(selfTimer = result.optInt(0, status.selfTimer), selfTimers = options)
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readDrive(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getAvailableContShootingMode") as? JSONArray ?: return status
+            val row = result.optJSONObject(0) ?: return status
+            status.copy(
+                driveMode = row.optString("contShootingMode", status.driveMode),
+                driveModes = jsonStrings(row.optJSONArray("candidate")),
+            )
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readEv(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getAvailableExposureCompensation") as? JSONArray ?: return status
+            status.copy(
+                ev = result.optInt(0, status.ev),
+                evMax = result.optInt(1, status.evMax),
+                evMin = result.optInt(2, status.evMin),
+                evStep = result.optInt(3, status.evStep).coerceAtLeast(1),
+            )
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readProgramShift(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getSupportedProgramShift") as? JSONArray ?: return status
+            status.copy(programShiftMax = result.optInt(0), programShiftMin = result.optInt(1))
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readApis(camera: SonyClient, status: CameraStatus): CameraStatus {
+        return try {
+            val result = camera.call("getAvailableApiList") as? JSONArray ?: return status
+            status.copy(availableApis = jsonStrings(result.optJSONArray(0)))
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun applyEvent(status: CameraStatus, event: Any?): CameraStatus {
+        val array = event as? JSONArray ?: return status
+        var next = status
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            when (row.optString("type")) {
+                "availableApiList" -> {
+                    val names = jsonStrings(row.optJSONArray("names")).ifEmpty {
+                        jsonStrings(row.optJSONArray("availableApiList"))
+                    }
+                    if (names.isNotEmpty()) next = next.copy(availableApis = names)
+                }
+                "cameraStatus" -> {
+                    val value = row.optString("cameraStatus")
+                    next = next.copy(cameraStatus = value, recording = value == "MovieRecording")
+                }
+                "shootMode" -> next = next.copy(shootMode = row.optString("currentShootMode", next.shootMode))
+                "exposureMode" -> next = next.copy(
+                    exposureMode = row.optString("currentExposureMode", next.exposureMode),
+                    exposureModes = jsonStrings(row.optJSONArray("exposureModeCandidates")).ifEmpty { next.exposureModes },
+                )
+                "isoSpeedRate" -> next = next.copy(
+                    iso = row.optString("currentIsoSpeedRate", next.iso),
+                    isos = jsonStrings(row.optJSONArray("isoSpeedRateCandidates")).ifEmpty { next.isos },
+                )
+                "shutterSpeed" -> next = next.copy(
+                    shutter = row.optString("currentShutterSpeed", next.shutter),
+                    shutters = jsonStrings(row.optJSONArray("shutterSpeedCandidates")).ifEmpty { next.shutters },
+                )
+                "fNumber" -> next = next.copy(
+                    aperture = row.optString("currentFNumber", next.aperture),
+                    apertures = jsonStrings(row.optJSONArray("fNumberCandidates")).ifEmpty { next.apertures },
+                )
+                "exposureCompensation" -> next = next.copy(
+                    ev = row.optInt("currentExposureCompensation", next.ev),
+                    evMin = row.optInt("minExposureCompensation", next.evMin),
+                    evMax = row.optInt("maxExposureCompensation", next.evMax),
+                    evStep = row.optInt("stepIndexOfExposureCompensation", next.evStep).coerceAtLeast(1),
+                )
+                "whiteBalance" -> next = next.copy(
+                    whiteBalance = row.optString("currentWhiteBalanceMode", next.whiteBalance),
+                )
+                "focusMode" -> next = next.copy(
+                    focusMode = row.optString("currentFocusMode", next.focusMode),
+                    focusModes = jsonStrings(row.optJSONArray("focusModeCandidates")).ifEmpty { next.focusModes },
+                )
+                "selfTimer" -> next = next.copy(selfTimer = row.optInt("currentSelfTimer", next.selfTimer))
+                "flashMode" -> next = next.copy(
+                    flashMode = row.optString("currentFlashMode", next.flashMode),
+                    flashModes = jsonStrings(row.optJSONArray("flashModeCandidates")).ifEmpty { next.flashModes },
+                )
+                "contShootingMode" -> next = next.copy(
+                    driveMode = row.optString("currentContShootingMode", next.driveMode),
+                    driveModes = jsonStrings(row.optJSONArray("contShootingModeCandidates")).ifEmpty { next.driveModes },
+                )
+                "movieQuality" -> next = next.copy(
+                    movieQuality = row.optString("currentMovieQuality", next.movieQuality),
+                    movieQualities = jsonStrings(row.optJSONArray("movieQualityCandidates")).ifEmpty { next.movieQualities },
+                )
+                "focusStatus" -> next = next.copy(focusStatus = row.optString("focusStatus"))
+                "recordingTime" -> {
+                    val seconds = row.optInt("recordingTime", -1)
+                    if (seconds >= 0) next = next.copy(recordingSeconds = seconds)
+                }
+                "batteryInfo" -> {
+                    val info = row.optJSONArray("batteryInfo")?.optJSONObject(0) ?: row
+                    val numer = info.optInt("levelNumer", -1)
+                    val denom = info.optInt("levelDenom", -1)
+                    if (numer >= 0 && denom > 0) next = next.copy(batteryPercent = (numer * 100) / denom)
+                }
+            }
+        }
+        return next
+    }
+
+    private fun storePostview(camera: SonyClient, result: Any?) {
+        val urls = mutableListOf<String>()
+        val array = result as? JSONArray
+        val first = array?.opt(0)
+        when (first) {
+            is String -> urls += first
+            is JSONArray -> for (i in 0 until first.length()) urls += first.optString(i)
+        }
+        val url = urls.firstOrNull { it.isNotBlank() } ?: return
+        val jpeg = camera.fetch(url)
+        _frame.value = jpeg
+        val shot = CaptureShot(System.currentTimeMillis().toString(), jpeg)
+        _status.value = _status.value.copy(captures = listOf(shot) + _status.value.captures.take(15))
+    }
+
+    private fun bindCameraNetwork() {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        @Suppress("DEPRECATION")
+        val wifi = manager.allNetworks.firstOrNull { network ->
+            val caps = manager.getNetworkCapabilities(network)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        } ?: return
+        manager.bindProcessToNetwork(wifi)
+        http = http.newBuilder().socketFactory(wifi.socketFactory).build()
+    }
+
+    private fun unbindNetwork() {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        manager.bindProcessToNetwork(null as Network?)
+    }
+
+    private fun jsonStrings(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val value = array.optString(i)
+                if (value.isNotBlank()) add(value)
+            }
+        }
+    }
+}

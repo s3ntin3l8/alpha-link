@@ -1,0 +1,181 @@
+package dev.alpharemote.app.camera
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import java.io.ByteArrayOutputStream
+import kotlin.math.sin
+
+class Simulator {
+    private val iso = listOf("AUTO", "100", "200", "400", "800", "1600", "3200", "6400", "12800", "25600")
+    private val shutters = listOf(
+        "BULB", "30\"", "15\"", "8\"", "4\"", "2\"", "1\"", "1/2", "1/4", "1/8", "1/15",
+        "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000",
+    )
+    private val startedAt = System.currentTimeMillis()
+    private var focusUntil = 0L
+    private val captures = mutableListOf<CaptureShot>()
+    var status = CameraStatus(
+        connected = true,
+        simulator = true,
+        model = "ILCE-7RM3 (simulator)",
+        host = "simulator",
+        cameraStatus = "IDLE",
+        exposureMode = "Manual",
+        batteryPercent = 86,
+        availableApis = listOf(
+            "actTakePicture", "startLiveview", "startMovieRec", "setSelfTimer", "setFlashMode",
+            "setContShootingMode", "setMovieQuality", "setWirelessFlashSetting", "setProgramShift",
+            "setTouchAFPosition", "startBulbShooting", "startContShooting",
+        ),
+        exposureModes = listOf("Program Auto", "Aperture", "Shutter", "Manual"),
+        isos = iso,
+        shutters = shutters,
+        apertures = listOf("2.8", "4.0", "5.6", "8.0", "11", "16", "22"),
+        whiteBalances = listOf("Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Flash"),
+        focusModes = listOf("AF-S", "AF-C", "AF-A", "DMF", "MF"),
+        selfTimers = listOf("0", "2", "5", "10"),
+        flashModes = listOf("off", "auto", "on", "slowSync", "rearSync"),
+        driveModes = listOf("Single", "Continuous", "Spd Priority Cont.", "Self-timer"),
+        movieQualities = listOf("60p 50M", "30p 50M", "24p 50M", "120p 100M"),
+        wirelessFlashes = listOf("off", "on"),
+        flashMode = "off",
+        driveMode = "Single",
+        movieQuality = "30p 50M",
+        wirelessFlash = "off",
+        programShiftMin = -3,
+        programShiftMax = 3,
+    )
+        private set
+
+    fun snapshot(): CameraStatus {
+        if (status.recording) {
+            val seconds = (((System.currentTimeMillis() - startedAt) / 1000) % 3600).toInt()
+            status = status.copy(recordingSeconds = seconds)
+        }
+        if (focusUntil > 0 && System.currentTimeMillis() > focusUntil && status.focusStatus == "Focusing") {
+            status = status.copy(focusStatus = "Focused")
+        }
+        return status.copy(captures = captures.toList())
+    }
+
+    fun frame(captured: Boolean = false): ByteArray {
+        val width = 640
+        val height = 360
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val t = (System.currentTimeMillis() - startedAt) / 1000f
+        paint.color = Color.rgb(36, 52, 92)
+        canvas.drawRect(0f, 0f, width.toFloat(), 210f, paint)
+        paint.color = Color.rgb(255, 214, 140)
+        canvas.drawCircle(470f + sin(t * 0.15f) * 18f, 78f, 26f, paint)
+        paint.color = Color.rgb(28, 46, 52)
+        canvas.drawRect(0f, 210f, width.toFloat(), height.toFloat(), paint)
+        paint.color = if (status.focusStatus == "Focused") Color.rgb(120, 220, 120) else Color.rgb(230, 210, 90)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f
+        canvas.drawRect(292f, 148f, 348f, 188f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(244, 236, 210)
+        paint.textSize = 22f
+        canvas.drawText("A7R III SIM", 16f, 32f, paint)
+        canvas.drawText(
+            "${status.exposureMode.take(1)}  ${status.shutter}  F${status.aperture}  ISO ${status.iso}",
+            16f,
+            height - 18f,
+            paint,
+        )
+        if (status.recording) {
+            paint.color = Color.rgb(240, 70, 70)
+            canvas.drawText("REC ${status.recordingSeconds}", 16f, 60f, paint)
+        }
+        if (captured) {
+            paint.color = Color.argb(70, 255, 255, 255)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        }
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    fun set(key: String, value: String) {
+        status = when (key) {
+            "exposureMode" -> status.copy(exposureMode = value)
+            "iso" -> status.copy(iso = value)
+            "shutter" -> status.copy(shutter = value)
+            "aperture" -> status.copy(aperture = value)
+            "whiteBalance" -> status.copy(whiteBalance = value)
+            "focusMode" -> status.copy(focusMode = value)
+            "selfTimer" -> status.copy(selfTimer = value.toInt())
+            "flashMode" -> status.copy(flashMode = value)
+            "driveMode" -> status.copy(driveMode = value)
+            "movieQuality" -> status.copy(movieQuality = value)
+            "wirelessFlash" -> status.copy(wirelessFlash = value)
+            "ev" -> status.copy(ev = value.toInt().coerceIn(status.evMin, status.evMax))
+            "programShift" -> status.copy(programShift = value.toInt().coerceIn(status.programShiftMin, status.programShiftMax))
+            "shootMode" -> status.copy(
+                shootMode = value,
+                recording = if (value == "still") false else status.recording,
+                cameraStatus = if (value == "still") "IDLE" else status.cameraStatus,
+            )
+            else -> status
+        }
+    }
+
+    fun halfPress(active: Boolean) {
+        status = if (active) {
+            focusUntil = System.currentTimeMillis() + 450
+            status.copy(focusStatus = "Focusing")
+        } else if (status.focusStatus == "Focusing") {
+            status.copy(focusStatus = null)
+        } else {
+            status
+        }
+    }
+
+    fun touchFocus() {
+        focusUntil = System.currentTimeMillis() + 400
+        status = status.copy(focusStatus = "Focusing")
+    }
+
+    fun capture(): ByteArray {
+        if (status.shootMode != "still") error("Switch to still mode before taking a picture.")
+        status = status.copy(cameraStatus = "StillCapturing", focusStatus = "Focused")
+        val delay = maxOf(280L, status.selfTimer * 1000L)
+        Thread.sleep(delay)
+        val jpeg = frame(captured = true)
+        val id = System.currentTimeMillis().toString()
+        captures.add(0, CaptureShot(id, jpeg))
+        while (captures.size > 16) captures.removeAt(captures.lastIndex)
+        status = status.copy(
+            cameraStatus = "IDLE",
+            batteryPercent = ((status.batteryPercent ?: 86) - 1).coerceAtLeast(1),
+            captures = captures.toList(),
+        )
+        return jpeg
+    }
+
+    fun startBulb() {
+        status = status.copy(cameraStatus = "StillCapturing", focusStatus = "Focused")
+    }
+
+    fun stopBulb(): ByteArray {
+        val jpeg = frame(captured = true)
+        val id = System.currentTimeMillis().toString()
+        captures.add(0, CaptureShot(id, jpeg))
+        status = status.copy(cameraStatus = "IDLE", captures = captures.toList())
+        return jpeg
+    }
+
+    fun setRecording(recording: Boolean) {
+        status = status.copy(
+            shootMode = if (recording) "movie" else status.shootMode,
+            recording = recording,
+            cameraStatus = if (recording) "MovieRecording" else "IDLE",
+            recordingSeconds = 0,
+        )
+    }
+}

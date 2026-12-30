@@ -30,6 +30,13 @@ import {
 } from "../src/lib/camera/presets.ts";
 import { createSimulator } from "../src/lib/camera/simulator.ts";
 import { emptyStatus } from "../src/lib/camera/types.ts";
+import {
+  gridFractions,
+  highlightCount,
+  histogramFromRgba,
+  histogramPeak,
+  isHighlight,
+} from "../src/lib/camera/liveview-aids.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -56,6 +63,24 @@ test("liveview parser extracts a JPEG and keeps a partial packet", () => {
   assert.equal(second.packets[0].sequence, 7);
   assert.deepEqual(second.packets[0].jpeg, jpeg);
   assert.equal(second.rest.length, 0);
+});
+
+test("live view histogram, grid, and highlights are computed from JPEG pixels", () => {
+  const pixels = Uint8ClampedArray.from([
+    0, 0, 0, 255,
+    255, 255, 255, 255,
+    255, 0, 0, 255,
+    0, 249, 0, 255,
+  ]);
+  const counts = histogramFromRgba(pixels, 2, 2);
+  assert.equal(counts.reduce((sum, count) => sum + count, 0), 4);
+  assert.equal(counts[0], 1);
+  assert.ok(counts[counts.length - 1] >= 1);
+  assert.equal(histogramPeak([0, 0]), 1);
+  assert.equal(isHighlight(255, 12, 12), true);
+  assert.equal(isHighlight(249, 249, 249), false);
+  assert.equal(highlightCount(pixels, 2, 2), 2);
+  assert.deepEqual(gridFractions(), [1 / 3, 2 / 3]);
 });
 
 test("remote still names stay safe for a download", () => {

@@ -110,7 +110,7 @@ class Simulator {
         val t = (System.currentTimeMillis() - startedAt) / 1000f
         paint.color = Color.rgb(36, 52, 92)
         canvas.drawRect(0f, 0f, width.toFloat(), 210f, paint)
-        paint.color = Color.rgb(255, 214, 140)
+        paint.color = Color.rgb(255, 255, 250)
         canvas.drawCircle(470f + sin(t * 0.15f) * 18f, 78f, 26f, paint)
         paint.color = Color.rgb(28, 46, 52)
         canvas.drawRect(0f, 210f, width.toFloat(), height.toFloat(), paint)

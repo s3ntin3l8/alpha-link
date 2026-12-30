@@ -7,6 +7,7 @@ import android.graphics.Paint
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import dev.alpharemote.app.camera.CameraStatus
+import dev.alpharemote.app.camera.CaptureShot
 import dev.alpharemote.app.camera.CardItem
 import dev.alpharemote.app.camera.LocationLinkStatus
 import dev.alpharemote.app.ui.theme.AlphaRemoteTheme
@@ -73,12 +74,51 @@ class RemoteScreenSnapshotTest {
         snapshotRemote()
     }
 
-    private fun snapshotRemote() {
+    @Test
+    fun remoteScreenShowsGridAndHighlights() {
+        snapshotRemote(gridOn = true, highlightsOn = true)
+    }
+
+    @Test
+    fun remoteScreenReviewsLastStill() {
+        val frame = previewFrame()
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                RemoteScreen(
+                    status = previewStatus().copy(
+                        captures = listOf(CaptureShot("still-1", frame)),
+                        savedStill = "alpha-remote-still-1.jpg",
+                    ),
+                    frame = frame,
+                    location = LocationLinkStatus(),
+                    reviewOpen = true,
+                    onDisconnect = {},
+                    onSetting = { _, _ -> },
+                    onHalfPress = {},
+                    onTouchFocus = { _, _ -> },
+                    onZoom = { _, _ -> },
+                    onCapture = {},
+                    onBulb = {},
+                    onBurst = {},
+                    onRecording = {},
+                    onStartInterval = { _, _ -> },
+                    onStopInterval = {},
+                    onScanLocation = {},
+                    onConnectLocation = { _, _ -> },
+                    onStopLocation = {},
+                )
+            }
+        }
+    }
+
+    private fun snapshotRemote(gridOn: Boolean = false, highlightsOn: Boolean = false) {
         paparazzi.snapshot {
             AlphaRemoteTheme {
                 RemoteScreen(
                     status = previewStatus(),
                     frame = previewFrame(),
+                    gridOn = gridOn,
+                    highlightsOn = highlightsOn,
                     location = LocationLinkStatus(),
                     onDisconnect = {},
                     onSetting = { _, _ -> },
@@ -140,7 +180,7 @@ class RemoteScreenSnapshotTest {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = Color.rgb(36, 52, 92)
         canvas.drawRect(0f, 0f, 640f, 210f, paint)
-        paint.color = Color.rgb(255, 214, 140)
+        paint.color = Color.rgb(255, 255, 250)
         canvas.drawCircle(470f, 78f, 26f, paint)
         paint.color = Color.rgb(28, 46, 52)
         canvas.drawRect(0f, 210f, 640f, 360f, paint)

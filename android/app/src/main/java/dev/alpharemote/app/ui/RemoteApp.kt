@@ -1,7 +1,5 @@
 package dev.alpharemote.app.ui
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,17 +46,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import dev.alpharemote.app.ui.theme.PlexMono
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.alpharemote.app.RemoteViewModel
@@ -78,6 +71,18 @@ fun RemoteApp(viewModel: RemoteViewModel) {
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val pendingHost by viewModel.pendingHost.collectAsStateWithLifecycle()
     var pendingScan by remember { mutableStateOf(false) }
+    var gridOn by remember { mutableStateOf(false) }
+    var highlightsOn by remember { mutableStateOf(false) }
+    var reviewOpen by remember { mutableStateOf(false) }
+    var lastSavedStill by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(status.savedStill, status.intervalRunning) {
+        val saved = status.savedStill
+        if (saved != null && saved != lastSavedStill && !status.intervalRunning) {
+            reviewOpen = true
+        }
+        lastSavedStill = saved
+        if (!status.connected) reviewOpen = false
+    }
     var scanningQr by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val nfcAdapter = remember { android.nfc.NfcAdapter.getDefaultAdapter(context) }
@@ -181,6 +186,13 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 frame = frame,
                 location = location,
                 presets = presets,
+                gridOn = gridOn,
+                highlightsOn = highlightsOn,
+                reviewOpen = reviewOpen,
+                onToggleGrid = { gridOn = !gridOn },
+                onToggleHighlights = { highlightsOn = !highlightsOn },
+                onReview = { reviewOpen = true },
+                onCloseReview = { reviewOpen = false },
                 onDisconnect = viewModel::disconnect,
                 onSetting = viewModel::setSetting,
                 onSavePreset = viewModel::savePreset,
@@ -386,6 +398,13 @@ internal fun RemoteScreen(
     onDisconnect: () -> Unit,
     onSetting: (String, String) -> Unit,
     presets: List<CameraPreset> = emptyList(),
+    gridOn: Boolean = false,
+    highlightsOn: Boolean = false,
+    reviewOpen: Boolean = false,
+    onToggleGrid: () -> Unit = {},
+    onToggleHighlights: () -> Unit = {},
+    onReview: () -> Unit = {},
+    onCloseReview: () -> Unit = {},
     onSavePreset: (String) -> Unit = {},
     onApplyPreset: (CameraPreset) -> Unit = {},
     onOverwritePreset: (String) -> Unit = {},
@@ -456,62 +475,49 @@ internal fun RemoteScreen(
             }
         },
     ) { padding ->
-        BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
+        val lastStill = status.captures.firstOrNull()
+        Box(Modifier.padding(padding).fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 720.dp
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1.2f).fillMaxHeight()) {
-                        LivePane(status, frame, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
+                        LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
+                        LiveAidBar(
+                            gridOn = gridOn,
+                            highlightsOn = highlightsOn,
+                            canReview = lastStill != null,
+                            onToggleGrid = onToggleGrid,
+                            onToggleHighlights = onToggleHighlights,
+                            onReview = onReview,
+                        )
                         ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     }
                     ControlPane(status, location, presets, onSetting, onSavePreset, onApplyPreset, onOverwritePreset, onDeletePreset, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    LivePane(status, frame, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
+                    LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
+                    LiveAidBar(
+                        gridOn = gridOn,
+                        highlightsOn = highlightsOn,
+                        canReview = lastStill != null,
+                        onToggleGrid = onToggleGrid,
+                        onToggleHighlights = onToggleHighlights,
+                        onReview = onReview,
+                    )
                     ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     ControlPane(status, location, presets, onSetting, onSavePreset, onApplyPreset, onOverwritePreset, onDeletePreset, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LivePane(
-    status: CameraStatus,
-    frame: ByteArray?,
-    onTouchFocus: (Float, Float) -> Unit,
-    modifier: Modifier,
-) {
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val bitmap = remember(frame) {
-        frame?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
-    Box(
-        modifier
-            .background(Color.Black)
-            .onSizeChanged { size = it }
-            .pointerInput(status.canTouchAf) {
-                detectTapGestures { offset ->
-                    if (!status.canTouchAf || size.width == 0 || size.height == 0) return@detectTapGestures
-                    onTouchFocus(offset.x / size.width * 100f, offset.y / size.height * 100f)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (bitmap != null) {
-            Image(bitmap, contentDescription = "Camera live view", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else {
-            Text("Waiting for live view", color = Color.White)
-        }
-        if (status.canTouchAf) {
-            Text(
-                "Tap to focus",
-                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
+        if (reviewOpen && lastStill != null) {
+            StillReview(
+                jpeg = lastStill.jpeg,
+                name = status.savedStill ?: "Last saved still",
+                onClose = onCloseReview,
             )
+        }
         }
     }
 }

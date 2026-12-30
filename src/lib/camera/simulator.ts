@@ -234,7 +234,10 @@ export function createSimulator() {
     "setTouchAFPosition",
     "startBulbShooting",
     "startContShooting",
+    "actZoom",
   ];
+  status.zoomPosition = 42;
+  status.zoomNumberBox = 1;
 
   const state: SimState = {
     status,
@@ -347,6 +350,13 @@ export function createSimulator() {
     touchFocus: () => {
       state.status.focusStatus = "Focusing";
       state.focusUntil = Date.now() + 400;
+    },
+    zoom: (direction: "in" | "out", movement: "start" | "stop" | "1shot") => {
+      if (movement === "stop") return;
+      const step = movement === "1shot" ? 8 : 4;
+      const current = state.status.zoomPosition ?? 42;
+      state.status.zoomPosition = Math.max(0, Math.min(100, current + (direction === "in" ? step : -step)));
+      state.status.zoomNumberBox = 1;
     },
     startBulb: () => {
       state.status.cameraStatus = "StillCapturing";

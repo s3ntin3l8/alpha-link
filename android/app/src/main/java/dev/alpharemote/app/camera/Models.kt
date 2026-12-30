@@ -35,6 +35,8 @@ data class CameraStatus(
     val batteryPercent: Int? = null,
     val recording: Boolean = false,
     val recordingSeconds: Int = 0,
+    val zoomPosition: Int? = null,
+    val zoomNumberBox: Int? = null,
     val busy: Boolean = false,
     val countdown: Int? = null,
     val error: String? = null,
@@ -65,6 +67,13 @@ data class CameraStatus(
 
     val canTouchAf: Boolean
         get() = simulator || availableApis.contains("setTouchAFPosition")
+
+    val canZoom: Boolean
+        get() = simulator || (
+            availableApis.contains("actZoom") &&
+                (zoomNumberBox ?: -1) >= 1 &&
+                (zoomPosition ?: -1) >= 0
+            )
 
     val showProgramShift: Boolean
         get() = exposureMode.contains("program", ignoreCase = true) && programShiftMax > programShiftMin

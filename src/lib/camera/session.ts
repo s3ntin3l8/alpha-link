@@ -198,6 +198,10 @@ function applyEvent(status: CameraStatus, event: unknown) {
           status.recordingSeconds = row.recordingTime;
         }
         break;
+      case "zoomInformation":
+        status.zoomPosition = typeof row.zoomPosition === "number" ? row.zoomPosition : status.zoomPosition;
+        status.zoomNumberBox = typeof row.zoomNumberBox === "number" ? row.zoomNumberBox : status.zoomNumberBox;
+        break;
       default:
         break;
     }
@@ -774,6 +778,20 @@ export async function setBurst(active: boolean) {
     await storePostviews(s.client, result);
     s.status.cameraStatus = "IDLE";
   }
+  return publicStatus();
+}
+
+export async function actZoom(direction: "in" | "out", movement: "start" | "stop" | "1shot") {
+  const s = session();
+  if (s.simulator) {
+    s.simulator.zoom(direction, movement);
+    return publicStatus();
+  }
+  if (!s.client) throw new Error("Connect to the camera first.");
+  if (!s.status.availableApis.includes("actZoom")) {
+    throw new Error("This camera does not list zoom.");
+  }
+  await s.client.call("camera", "actZoom", [direction, movement]);
   return publicStatus();
 }
 

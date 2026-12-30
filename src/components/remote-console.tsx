@@ -15,6 +15,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import type { CameraStatus, SettingKey } from "@/lib/camera/types";
 import { emptyStatus } from "@/lib/camera/types";
+import { zoomControlVisible } from "@/lib/camera/zoom";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -270,6 +271,12 @@ export function RemoteConsole() {
     (status.availableApis.includes("startContShooting") || status.mode === "simulator");
   const showProgramShift =
     status.exposureMode.toLowerCase().includes("program") && status.programShiftMax > status.programShiftMin;
+  const showZoom = zoomControlVisible({
+    simulator: status.mode === "simulator",
+    availableApis: status.availableApis,
+    zoomNumberBox: status.zoomNumberBox,
+    zoomPosition: status.zoomPosition,
+  });
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -440,6 +447,34 @@ export function RemoteConsole() {
               {status.shootMode === "movie" ? "Still mode" : "Movie mode"}
             </Button>
           </div>
+
+          {showZoom ? (
+            <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-4">
+              <Button
+                variant="outline"
+                className="h-12 min-w-28 border-border bg-card text-foreground"
+                disabled={busy !== null && busy !== "zoom"}
+                onPointerDown={() => void post("/api/zoom", { direction: "out", movement: "start" }).then(setStatus).catch(() => undefined)}
+                onPointerUp={() => void post("/api/zoom", { direction: "out", movement: "stop" }).then(setStatus).catch(() => undefined)}
+                onPointerLeave={() => void post("/api/zoom", { direction: "out", movement: "stop" }).catch(() => undefined)}
+              >
+                Zoom out
+              </Button>
+              <span className="font-mono text-sm text-muted-foreground">
+                {status.zoomPosition !== null && status.zoomPosition >= 0 ? `${status.zoomPosition}%` : "Zoom"}
+              </span>
+              <Button
+                variant="outline"
+                className="h-12 min-w-28 border-border bg-card text-foreground"
+                disabled={busy !== null && busy !== "zoom"}
+                onPointerDown={() => void post("/api/zoom", { direction: "in", movement: "start" }).then(setStatus).catch(() => undefined)}
+                onPointerUp={() => void post("/api/zoom", { direction: "in", movement: "stop" }).then(setStatus).catch(() => undefined)}
+                onPointerLeave={() => void post("/api/zoom", { direction: "in", movement: "stop" }).catch(() => undefined)}
+              >
+                Zoom in
+              </Button>
+            </div>
+          ) : null}
 
           {latest ? (
             <div className="border-t border-border px-4 py-4">

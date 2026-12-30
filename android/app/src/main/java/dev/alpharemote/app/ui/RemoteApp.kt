@@ -177,6 +177,7 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 onSetting = viewModel::setSetting,
                 onHalfPress = viewModel::halfPress,
                 onTouchFocus = viewModel::touchFocus,
+                onZoom = viewModel::zoom,
                 onCapture = {
                     if (android.os.Build.VERSION.SDK_INT <= 28 &&
                         androidx.core.content.ContextCompat.checkSelfPermission(
@@ -351,6 +352,7 @@ internal fun RemoteScreen(
     onSetting: (String, String) -> Unit,
     onHalfPress: (Boolean) -> Unit,
     onTouchFocus: (Float, Float) -> Unit,
+    onZoom: (String, String) -> Unit,
     onCapture: () -> Unit,
     onBulb: (Boolean) -> Unit,
     onBurst: (Boolean) -> Unit,
@@ -418,14 +420,14 @@ internal fun RemoteScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1.2f).fillMaxHeight()) {
                         LivePane(status, frame, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
-                        ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording)
+                        ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     }
                     ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     LivePane(status, frame, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
-                    ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording)
+                    ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
                 }
             }
@@ -481,6 +483,7 @@ private fun ShutterBar(
     onBulb: (Boolean) -> Unit,
     onBurst: (Boolean) -> Unit,
     onRecording: (Boolean) -> Unit,
+    onZoom: (String, String) -> Unit,
 ) {
     val hold = status.bulbReady || status.burstReady
     val latest = rememberUpdatedState(status)
@@ -563,6 +566,47 @@ private fun ShutterBar(
             onClick = { onSetting("shootMode", if (status.shootMode == "movie") "still" else "movie") },
             enabled = !status.busy,
         ) { Text(if (status.shootMode == "movie") "Still" else "Movie") }
+    }
+    if (status.canZoom) {
+        val zoom = rememberUpdatedState(onZoom)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ZoomHold("Zoom out", "out", zoom.value)
+            Text(
+                status.zoomPosition?.takeIf { it >= 0 }?.let { "$it%" } ?: "Zoom",
+                fontFamily = PlexMono,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            ZoomHold("Zoom in", "in", zoom.value)
+        }
+    }
+}
+
+@Composable
+private fun ZoomHold(label: String, direction: String, onZoom: (String, String) -> Unit) {
+    Box(
+        Modifier
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(20.dp))
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            }
+            .pointerInput(direction) {
+                detectTapGestures(
+                    onPress = {
+                        onZoom(direction, "start")
+                        tryAwaitRelease()
+                        onZoom(direction, "stop")
+                    },
+                )
+            }
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.primary)
     }
 }
 

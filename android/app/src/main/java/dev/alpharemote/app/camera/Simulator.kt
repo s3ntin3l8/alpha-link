@@ -27,8 +27,10 @@ class Simulator {
         availableApis = listOf(
             "actTakePicture", "startLiveview", "startMovieRec", "setSelfTimer", "setFlashMode",
             "setContShootingMode", "setMovieQuality", "setWirelessFlashSetting", "setProgramShift",
-            "setTouchAFPosition", "startBulbShooting", "startContShooting",
+            "setTouchAFPosition", "startBulbShooting", "startContShooting", "actZoom",
         ),
+        zoomPosition = 42,
+        zoomNumberBox = 1,
         exposureModes = listOf("Program Auto", "Aperture", "Shutter", "Manual"),
         isos = iso,
         shutters = shutters,
@@ -172,6 +174,14 @@ class Simulator {
     fun touchFocus() {
         focusUntil = System.currentTimeMillis() + 400
         status = status.copy(focusStatus = "Focusing")
+    }
+
+    fun zoom(direction: String, movement: String) {
+        if (movement == "stop") return
+        val step = if (movement == "1shot") 8 else 4
+        val current = status.zoomPosition ?: 42
+        val next = (current + if (direction == "in") step else -step).coerceIn(0, 100)
+        status = status.copy(zoomPosition = next, zoomNumberBox = 1)
     }
 
     fun capture(): ByteArray {

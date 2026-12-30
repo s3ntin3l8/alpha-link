@@ -12,6 +12,7 @@ import {
 } from "../src/lib/camera/didl.ts";
 import { fetchTransferFile, openTransfer } from "../src/lib/camera/transfer.ts";
 import { canSetPostviewImageSize, preferredPostviewSize, remoteStillFileName } from "../src/lib/camera/stills.ts";
+import { zoomControlVisible } from "../src/lib/camera/zoom.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -46,6 +47,29 @@ test("remote still names stay safe for a download", () => {
   assert.equal(canSetPostviewImageSize(["actTakePicture", "setPostviewImageSize"]), true);
   assert.equal(preferredPostviewSize(["2M", "Original"]), "Original");
   assert.equal(preferredPostviewSize(["2M"]), "2M");
+});
+
+test("zoom stays hidden until the body lists it and a power-zoom lens reports", () => {
+  assert.equal(
+    zoomControlVisible({ availableApis: ["actTakePicture"], zoomNumberBox: 1, zoomPosition: 20 }),
+    false,
+  );
+  assert.equal(
+    zoomControlVisible({ availableApis: ["actZoom"], zoomNumberBox: null, zoomPosition: null }),
+    false,
+  );
+  assert.equal(
+    zoomControlVisible({ availableApis: ["actZoom"], zoomNumberBox: 1, zoomPosition: -1 }),
+    false,
+  );
+  assert.equal(
+    zoomControlVisible({ availableApis: ["actZoom"], zoomNumberBox: 1, zoomPosition: 20 }),
+    true,
+  );
+  assert.equal(
+    zoomControlVisible({ simulator: true, availableApis: [], zoomNumberBox: null, zoomPosition: null }),
+    true,
+  );
 });
 
 test("camera hosts must stay on a local network", () => {

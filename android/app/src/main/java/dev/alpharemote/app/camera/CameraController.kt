@@ -264,6 +264,17 @@ class CameraController(private val context: Context) {
         _status.value
     }
 
+    suspend fun zoom(direction: String, movement: String) = mutate(showBusy = false) {
+        simulator?.let {
+            it.zoom(direction, movement)
+            return@mutate it.snapshot()
+        }
+        val camera = client ?: error("Connect to the camera first.")
+        if (!_status.value.availableApis.contains("actZoom")) error("This camera does not list zoom.")
+        camera.call("actZoom", JSONArray().put(direction).put(movement))
+        _status.value
+    }
+
     suspend fun touchFocus(x: Float, y: Float) = mutate {
         simulator?.let {
             it.touchFocus()
@@ -663,6 +674,10 @@ class CameraController(private val context: Context) {
                     val denom = info.optInt("levelDenom", -1)
                     if (numer >= 0 && denom > 0) next = next.copy(batteryPercent = (numer * 100) / denom)
                 }
+                "zoomInformation" -> next = next.copy(
+                    zoomPosition = if (row.has("zoomPosition")) row.optInt("zoomPosition") else next.zoomPosition,
+                    zoomNumberBox = if (row.has("zoomNumberBox")) row.optInt("zoomNumberBox") else next.zoomNumberBox,
+                )
             }
         }
         return next

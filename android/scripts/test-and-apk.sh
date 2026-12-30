@@ -46,11 +46,14 @@ if [ ! -f "$apk" ]; then
   exit 1
 fi
 
-# Origin CI collects the APK from the checkout path.
-if [ "$work" != "$root" ]; then
+# A read-only checkout cannot receive the APK. The build itself already succeeded.
+if [ "$work" != "$root" ] && [ -w "$root" ]; then
   mkdir -p "$root/app/build/outputs/apk/debug"
   cp "$apk" "$root/app/build/outputs/apk/debug/app-debug.apk"
   apk="$root/app/build/outputs/apk/debug/app-debug.apk"
+elif [ "$work" != "$root" ]; then
+  echo "Checkout is read-only; leaving the APK at $work/$apk"
+  apk="$work/$apk"
 fi
 
 echo "Debug APK: $apk"

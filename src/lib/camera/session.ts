@@ -13,13 +13,18 @@ import {
   type TransferSession,
 } from "./transfer";
 import {
+  canSetPostviewImageSize,
+  preferredPostviewSize,
+  remoteStillFileName,
+} from "./stills";
+import {
   emptyStatus,
   type CameraStatus,
   type ConnectionMode,
   type SettingKey,
 } from "./types";
 
-type CaptureBlob = { id: string; takenAt: string; kind: "still"; jpeg: Buffer };
+type CaptureBlob = { id: string; takenAt: string; kind: "still"; jpeg: Buffer; savedName: string };
 
 type Session = {
   mode: ConnectionMode | null;
@@ -392,11 +397,38 @@ async function startCameraLiveview(client: SonyClient) {
   });
 }
 
-function rememberCapture(jpeg: Buffer) {
+function rememberCapture(jpeg: Buffer, persistName = false) {
   const s = session();
   const id = `${Date.now()}-${s.captures.length + 1}`;
-  s.captures.unshift({ id, takenAt: new Date().toISOString(), kind: "still", jpeg });
+  const savedName = remoteStillFileName(id);
+  s.captures.unshift({ id, takenAt: new Date().toISOString(), kind: "still", jpeg, savedName });
   s.captures = s.captures.slice(0, 24);
+  if (persistName) s.status.savedStill = savedName;
+  return savedName;
+}
+
+function postviewSizes(result: unknown): string[] {
+  if (!Array.isArray(result)) return [];
+  if (Array.isArray(result[1])) return result[1].filter((value): value is string => typeof value === "string");
+  const row = asRecord(result[0]);
+  if (row && Array.isArray(row.candidate)) {
+    return row.candidate.filter((value): value is string => typeof value === "string");
+  }
+  return [];
+}
+
+async function preferOriginalPostview(client: SonyClient, status: CameraStatus) {
+  if (!canSetPostviewImageSize(status.availableApis)) return;
+  let wanted = "Original";
+  try {
+    if (status.availableApis.includes("getAvailablePostviewImageSize")) {
+      const available = postviewSizes(await client.call("camera", "getAvailablePostviewImageSize"));
+      wanted = preferredPostviewSize(available) ?? wanted;
+    }
+    await client.call("camera", "setPostviewImageSize", [wanted]);
+  } catch {
+    // Keep the camera's current postview size if that command is refused.
+  }
 }
 
 function publicStatus(): CameraStatus {
@@ -406,7 +438,14 @@ function publicStatus(): CameraStatus {
   }
   if (s.simulator) {
     const status = s.simulator.status();
-    return { ...status, captures: status.captures };
+    return {
+      ...status,
+      savedStill: s.status.savedStill ?? status.savedStill,
+      captures: status.captures.map((capture) => ({
+        ...capture,
+        savedName: capture.savedName || remoteStillFileName(capture.id),
+      })),
+    };
   }
   if (s.transfer) {
     return {
@@ -417,7 +456,7 @@ function publicStatus(): CameraStatus {
   }
   return {
     ...s.status,
-    captures: s.captures.map(({ id, takenAt, kind }) => ({ id, takenAt, kind })),
+    captures: s.captures.map(({ id, takenAt, kind, savedName }) => ({ id, takenAt, kind, savedName })),
   };
 }
 
@@ -612,6 +651,7 @@ export async function captureStill() {
     const id = await s.simulator.capture();
     const jpeg = s.simulator.getCapture(id);
     if (jpeg) publishFrame(jpeg);
+    s.status.savedStill = remoteStillFileName(id);
     return publicStatus();
   }
   if (!s.client) throw new Error("Connect to the camera first.");
@@ -627,6 +667,8 @@ export async function captureStill() {
   } catch {
     // Some bodies fire without a separate half-press.
   }
+
+  await preferOriginalPostview(client, s.status);
 
   const timeoutMs = 45000 + Math.max(0, s.status.selfTimer) * 1000;
   let result: unknown;
@@ -650,8 +692,10 @@ export async function captureStill() {
   const url = urls.find((item) => typeof item === "string");
   if (typeof url === "string") {
     const jpeg = await client.fetchCameraFile(url);
-    rememberCapture(jpeg);
+    rememberCapture(jpeg, true);
     publishFrame(jpeg);
+  } else {
+    s.status.savedStill = null;
   }
   return publicStatus();
 }

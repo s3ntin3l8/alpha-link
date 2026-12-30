@@ -19,7 +19,7 @@ On a computer that has joined the camera network, the app can:
 - Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, and program shift when the body offers those controls
 - Tap the live view to set a focus point when the camera lists touch AF
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
-- Keep the preview JPEG from each shot taken in the current session
+- Save the postview JPEG from each single remote still to this computer, and keep that preview in the session strip
 - Copy pictures from the card when the camera is in Send to Smartphone
 
 A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing.
@@ -110,7 +110,7 @@ npm run lint
 
 ## Notes
 
-- Stills are saved on the camera card. The pictures in the session strip are the preview images the camera returns after the shot. To copy a card file, use Send to Smartphone and picture transfer.
+- A single remote still is written on the camera card. The camera also returns a postview JPEG. The web remote downloads that JPEG, and the Android app saves it to Pictures/Alpha Remote. If the body lists `setPostviewImageSize`, the app asks for Original, or for 2M when Original is not listed. This generation often omits that command, and then the app saves whatever postview the camera returns. The ARW original stays on the card. To copy a card file, use Send to Smartphone and picture transfer.
 - Remote shooting cannot list the card. Transfer cannot run live view or fire the shutter.
 - Only local camera addresses are accepted, so the app cannot be pointed at an arbitrary website.
 - Firmware 3.10 is the last A7R III system software Sony published. Remote control is built into that firmware; the old PlayMemories camera app is not required.

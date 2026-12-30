@@ -51,6 +51,7 @@ data class CameraStatus(
     val movieQualities: List<String> = emptyList(),
     val wirelessFlashes: List<String> = emptyList(),
     val captures: List<CaptureShot> = emptyList(),
+    val savedStill: String? = null,
     val cardItems: List<CardItem> = emptyList(),
     val transferNote: String? = null,
 ) {

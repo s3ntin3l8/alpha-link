@@ -278,12 +278,14 @@ class CameraController(private val context: Context) {
         simulator?.let {
             val jpeg = it.capture()
             _frame.value = jpeg
-            return@mutate it.snapshot()
+            val saved = saveRemoteStill(jpeg)
+            return@mutate it.snapshot().copy(savedStill = saved)
         }
         val camera = client ?: error("Connect to the camera first.")
         if (_status.value.shootMode != "still") {
             camera.call("setShootMode", JSONArray().put("still"))
         }
+        preferOriginalPostview(camera)
         runCatching { camera.call("actHalfPressShutter") }
         delay(350)
         val timeout = 45000L + _status.value.selfTimer * 1000L
@@ -293,8 +295,8 @@ class CameraController(private val context: Context) {
             if (error.code == 40403) camera.call("awaitTakePicture", timeoutMs = timeout) else throw error
         }
         runCatching { camera.call("cancelHalfPressShutter") }
-        storePostview(camera, result)
-        refresh(camera, _status.value)
+        val saved = storePostview(camera, result, persist = true)
+        refresh(camera, _status.value).copy(savedStill = saved)
     }
 
     suspend fun setBulb(active: Boolean) = mutate {
@@ -666,7 +668,7 @@ class CameraController(private val context: Context) {
         return next
     }
 
-    private fun storePostview(camera: SonyClient, result: Any?) {
+    private fun storePostview(camera: SonyClient, result: Any?, persist: Boolean = false): String? {
         val urls = mutableListOf<String>()
         val array = result as? JSONArray
         val first = array?.opt(0)
@@ -674,11 +676,42 @@ class CameraController(private val context: Context) {
             is String -> urls += first
             is JSONArray -> for (i in 0 until first.length()) urls += first.optString(i)
         }
-        val url = urls.firstOrNull { it.isNotBlank() } ?: return
+        val url = urls.firstOrNull { it.isNotBlank() } ?: return null
         val jpeg = camera.fetch(url)
         _frame.value = jpeg
         val shot = CaptureShot(System.currentTimeMillis().toString(), jpeg)
         _status.value = _status.value.copy(captures = listOf(shot) + _status.value.captures.take(15))
+        return if (persist) saveRemoteStill(jpeg) else null
+    }
+
+    private fun preferOriginalPostview(camera: SonyClient) {
+        if (!_status.value.availableApis.contains("setPostviewImageSize")) return
+        try {
+            var wanted = "Original"
+            if (_status.value.availableApis.contains("getAvailablePostviewImageSize")) {
+                val result = camera.call("getAvailablePostviewImageSize") as? JSONArray
+                val listed = mutableListOf<String>()
+                val candidates = result?.optJSONArray(1)
+                if (candidates != null) {
+                    for (i in 0 until candidates.length()) listed += candidates.optString(i)
+                }
+                wanted = when {
+                    listed.contains("Original") -> "Original"
+                    listed.contains("2M") -> "2M"
+                    listed.isNotEmpty() -> listed[0]
+                    else -> wanted
+                }
+            }
+            camera.call("setPostviewImageSize", JSONArray().put(wanted))
+        } catch (_: Exception) {
+            // Keep the camera's current postview size if that command is refused.
+        }
+    }
+
+    private fun saveRemoteStill(jpeg: ByteArray): String {
+        val name = remoteStillFileName(System.currentTimeMillis().toString())
+        TransferStore.save(context, name, "image/jpeg", jpeg)
+        return name
     }
 
     private fun bindCameraNetwork() {

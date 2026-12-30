@@ -11,6 +11,7 @@ import {
   pickTransferSize,
 } from "../src/lib/camera/didl.ts";
 import { fetchTransferFile, openTransfer } from "../src/lib/camera/transfer.ts";
+import { canSetPostviewImageSize, preferredPostviewSize, remoteStillFileName } from "../src/lib/camera/stills.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -37,6 +38,14 @@ test("liveview parser extracts a JPEG and keeps a partial packet", () => {
   assert.equal(second.packets[0].sequence, 7);
   assert.deepEqual(second.packets[0].jpeg, jpeg);
   assert.equal(second.rest.length, 0);
+});
+
+test("remote still names stay safe for a download", () => {
+  assert.equal(remoteStillFileName("2026-12-30T15:33:00.000Z"), "alpha-remote-2026-12-30T15-33-00-000Z.jpg");
+  assert.equal(canSetPostviewImageSize(["actTakePicture"]), false);
+  assert.equal(canSetPostviewImageSize(["actTakePicture", "setPostviewImageSize"]), true);
+  assert.equal(preferredPostviewSize(["2M", "Original"]), "Original");
+  assert.equal(preferredPostviewSize(["2M"]), "2M");
 });
 
 test("camera hosts must stay on a local network", () => {

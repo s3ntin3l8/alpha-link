@@ -20,16 +20,29 @@ On a computer that has joined the camera network, the app can:
 - Tap the live view to set a focus point when the camera lists touch AF
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
 - Keep the preview JPEG from each shot taken in the current session
+- Copy pictures from the card when the camera is in Send to Smartphone
 
-A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter.
+A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing.
 
 ## What this does not replace yet
 
-Imaging Edge Mobile also transfers pictures from the card and can keep transferring in the background. The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. Location tagging is in the Android app, because the camera receives that over Bluetooth.
+The A7R III does not offer card listing or download on the remote shooting API used by Ctrl w/ Smartphone. `getContentList`, `setCameraFunction`, and the later Camera Remote SDK are not available on this body. Transfer uses the camera's Send to Smartphone service instead, the same UPnP listing Imaging Edge Mobile uses. That path returns JPEG, including a JPEG stand-in when the card file is RAW. It does not download the ARW original. Background transfer is not in this version.
+
+The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. Location tagging is in the Android app, because the camera receives that over Bluetooth.
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
 
 Some controls from older Sony bodies are often missing on this generation, including card transfer through the shooting API, silent shooting, and sometimes touch AF. The app asks the camera which commands are available and hides the rest. Exposure mode, ISO, shutter, aperture, white balance, and focus still have to be allowed by the physical dial.
+
+To copy pictures already on the card:
+
+1. Leave Ctrl w/ Smartphone. The two Wi-Fi modes cannot run together.
+2. MENU → Network → Send to Smartphone Func → Send to Smartphone.
+3. Choose Select on Smartphone to list the card, or select pictures on the body.
+4. Join the DIRECT- Wi-Fi shown on the camera. The address is usually still `192.168.122.1`, on the transfer service at port `64321`.
+5. Choose **Transfer pictures from the card**. Save selected pictures or save all.
+
+On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On the computer, the browser downloads them. This transfer path has not been checked against a live A7R III in this build.
 
 ## Android
 
@@ -47,7 +60,7 @@ Run the unit tests, check the screen snapshots, and build the debug APK:
 bash android/scripts/test-and-apk.sh
 ```
 
-The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator button works without the camera.
+The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing.
 
 The installable debug APK for this release is `releases/alpha-remote-v0.1.0.apk`.
 
@@ -71,7 +84,7 @@ npm run dev
 
 Then open the local address printed by the dev server.
 
-To try the controls first, choose **Open the simulator**.
+To try the controls first, choose **Open the simulator**. To try picture transfer, choose **Open the transfer simulator**.
 
 To use the A7R III:
 
@@ -95,6 +108,7 @@ npm run lint
 
 ## Notes
 
-- Stills are saved on the camera card. The pictures in the session strip are the preview images the camera returns after the shot.
+- Stills are saved on the camera card. The pictures in the session strip are the preview images the camera returns after the shot. To copy a card file, use Send to Smartphone and picture transfer.
+- Remote shooting cannot list the card. Transfer cannot run live view or fire the shutter.
 - Only local camera addresses are accepted, so the app cannot be pointed at an arbitrary website.
 - Firmware 3.10 is the last A7R III system software Sony published. Remote control is built into that firmware; the old PlayMemories camera app is not required.

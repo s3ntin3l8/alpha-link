@@ -30,6 +30,8 @@ class CameraController(private val context: Context) {
 
     private var client: SonyClient? = null
     private var simulator: Simulator? = null
+    private var transferClient: TransferClient? = null
+    private var transferSession: TransferSession? = null
     private var liveJob: Job? = null
     private var pollJob: Job? = null
     private val mutations = Mutex()
@@ -43,12 +45,32 @@ class CameraController(private val context: Context) {
         cameraNetwork = network
     }
 
+    fun reportError(message: String) {
+        _status.value = _status.value.copy(error = message)
+    }
+
     suspend fun connectSimulator() = withContext(Dispatchers.IO) {
         disconnect()
         val sim = Simulator()
         simulator = sim
         _status.value = sim.snapshot()
         startSimulatorLoop(sim)
+    }
+
+    suspend fun connectTransferSimulator() = withContext(Dispatchers.IO) {
+        disconnect()
+        val sim = Simulator()
+        simulator = sim
+        _status.value = sim.transferSnapshot()
+    }
+
+    suspend fun connectTransfer(host: String) = withContext(Dispatchers.IO) {
+        try {
+            openTransfer(host)
+        } catch (error: Exception) {
+            disconnect()
+            _status.value = CameraStatus(error = error.message ?: "Could not open picture transfer.")
+        }
     }
 
     suspend fun connectCamera(host: String) = withContext(Dispatchers.IO) {
@@ -64,7 +86,11 @@ class CameraController(private val context: Context) {
         var last: Exception? = null
         repeat(15) { attempt ->
             try {
-                openCamera(host)
+                val network = cameraNetwork
+                bindCameraNetwork()
+                val transferReady = TransferClient(http).available(host)
+                cameraNetwork = network
+                if (transferReady) openTransfer(host) else openCamera(host)
                 return@withContext
             } catch (error: Exception) {
                 last = error
@@ -73,6 +99,38 @@ class CameraController(private val context: Context) {
         }
         disconnect()
         _status.value = CameraStatus(error = last?.message ?: "Could not connect.")
+    }
+
+    private suspend fun openTransfer(host: String) {
+        val network = cameraNetwork
+        disconnect()
+        cameraNetwork = network
+        bindCameraNetwork()
+        val client = TransferClient(http)
+        val session = client.open(host)
+        val items = session.items.map { loadThumb(client, session, it) }
+        session.items = items
+        transferClient = client
+        transferSession = session
+        _status.value = CameraStatus(
+            connected = true,
+            transfer = true,
+            model = "ILCE-7RM3",
+            host = session.host,
+            cameraStatus = "Transfer",
+            cardItems = items,
+            transferNote = TransferClient.TRANSFER_NOTE,
+        )
+    }
+
+    private fun loadThumb(client: TransferClient, session: TransferSession, item: CardItem): CardItem {
+        val url = item.thumbnailUrl ?: return item
+        return try {
+            val (bytes, _) = client.fetch(session, url)
+            item.copy(thumbnail = bytes)
+        } catch (_: Exception) {
+            item
+        }
     }
 
     private suspend fun openCamera(host: String) {
@@ -108,12 +166,52 @@ class CameraController(private val context: Context) {
             runCatching { it.call("stopLiveview") }
             runCatching { it.call("stopRecMode") }
         }
+        transferSession?.let { session -> transferClient?.end(session) }
         client = null
         simulator = null
+        transferClient = null
+        transferSession = null
         cameraNetwork = null
         _frame.value = null
         _status.value = CameraStatus()
         unbindNetwork()
+    }
+
+    suspend fun refreshCard() = mutate(showBusy = true) {
+        simulator?.takeIf { _status.value.transfer }?.let { return@mutate it.transferSnapshot() }
+        val session = transferSession ?: error("Connect to picture transfer first.")
+        val client = transferClient ?: error("Connect to picture transfer first.")
+        val items = client.refresh(session).map { loadThumb(client, session, it) }
+        session.items = items
+        _status.value.copy(cardItems = items, error = null)
+    }
+
+    suspend fun downloadCardItems(ids: List<String>) = mutate(showBusy = true) {
+        val wanted = ids.toSet()
+        simulator?.takeIf { _status.value.transfer }?.let { sim ->
+            val items = sim.cardItems().map { item ->
+                if (item.id !in wanted) item
+                else {
+                    val bytes = item.thumbnail ?: sim.frame(captured = true)
+                    TransferStore.save(context, item.savedName, if (item.kind == "movie") "video/mp4" else "image/jpeg", bytes)
+                    item.copy(saved = true)
+                }
+            }
+            return@mutate sim.transferSnapshot().copy(cardItems = items)
+        }
+        val session = transferSession ?: error("Connect to picture transfer first.")
+        val client = transferClient ?: error("Connect to picture transfer first.")
+        val items = session.items.map { item ->
+            if (item.id !in wanted) item
+            else {
+                val (bytes, type) = client.fetch(session, item.originalUrl)
+                TransferStore.save(context, item.savedName, type, bytes)
+                session.saved += 1
+                item.copy(saved = true)
+            }
+        }
+        session.items = items
+        _status.value.copy(cardItems = items)
     }
 
     suspend fun setSetting(key: String, value: String) = mutate(showBusy = false) {

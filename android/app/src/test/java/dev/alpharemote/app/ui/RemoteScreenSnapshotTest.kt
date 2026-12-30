@@ -7,6 +7,7 @@ import android.graphics.Paint
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import dev.alpharemote.app.camera.CameraStatus
+import dev.alpharemote.app.camera.CardItem
 import dev.alpharemote.app.camera.LocationLinkStatus
 import dev.alpharemote.app.ui.theme.AlphaRemoteTheme
 import org.junit.Rule
@@ -33,6 +34,29 @@ class RemoteScreenSnapshotTest {
                     onConnectLocation = { _, _ -> },
                     onStopLocation = {},
                     nfcHint = "Or touch the phone to the camera N mark. The camera should be in shooting mode, with Ctrl w/ Smartphone on.",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun transferScreenShowsCard() {
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                TransferScreen(
+                    status = previewStatus().copy(
+                        transfer = true,
+                        cameraStatus = "Transfer",
+                        transferNote = "Simulator card. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
+                        cardItems = listOf(
+                            CardItem("sim-1", "DSC00041.JPG", "2024-06-12T09:00:00", "still", "DSC00041.JPG", null, "simulator://DSC00041.JPG", previewFrame()),
+                            CardItem("sim-2", "DSC00043.ARW", "2024-06-12T09:02:00", "still", "DSC00043.JPG", null, "simulator://DSC00043.ARW", previewFrame()),
+                            CardItem("sim-3", "C0006.MP4", "2024-06-12T09:05:00", "movie", "C0006.MP4", null, "simulator://C0006.MP4", previewFrame()),
+                        ),
+                    ),
+                    onDisconnect = {},
+                    onRefresh = {},
+                    onDownload = {},
                 )
             }
         }

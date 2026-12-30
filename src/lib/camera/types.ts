@@ -1,14 +1,25 @@
 export type ConnectionMode = "simulator" | "camera";
 
+export type ConnectionRole = "shooting" | "transfer";
+
 export type CaptureSummary = {
   id: string;
   takenAt: string;
   kind: "still" | "movie-frame";
 };
 
+export type CardSummary = {
+  id: string;
+  title: string;
+  takenAt: string | null;
+  kind: "still" | "movie";
+  savedName: string;
+};
+
 export type CameraStatus = {
   connected: boolean;
   mode: ConnectionMode | null;
+  role: ConnectionRole;
   model: string | null;
   host: string | null;
   endpoint: string | null;
@@ -56,6 +67,9 @@ export type CameraStatus = {
     wirelessFlash: string[];
   };
   captures: CaptureSummary[];
+  cardItems: CardSummary[];
+  transferRoot: string | null;
+  transferNote: string | null;
 };
 
 export const SETTING_KEYS = [
@@ -81,6 +95,7 @@ export function emptyStatus(): CameraStatus {
   return {
     connected: false,
     mode: null,
+    role: "shooting",
     model: null,
     host: null,
     endpoint: null,
@@ -128,5 +143,8 @@ export function emptyStatus(): CameraStatus {
       wirelessFlash: [],
     },
     captures: [],
+    cardItems: [],
+    transferRoot: null,
+    transferNote: null,
   };
 }

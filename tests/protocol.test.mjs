@@ -1,9 +1,28 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
 import { encodeLiveviewPacket, takeLiveviewPackets } from "../src/lib/camera/liveview.ts";
 import { isPrivateCameraHost, sameOriginWrite } from "../src/lib/camera/network.ts";
+import {
+  downloadName,
+  parseBrowseResponse,
+  pickOriginal,
+  pickThumbnail,
+} from "../src/lib/camera/didl.ts";
+import { fetchTransferFile, openTransfer } from "../src/lib/camera/transfer.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
+
+const browseXml = `<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">
+      <Result>&lt;DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"&gt;&lt;container id="PhotoRoot/2024" parentID="PhotoRoot"&gt;&lt;dc:title&gt;2024-06-12&lt;/dc:title&gt;&lt;/container&gt;&lt;item id="still-1" parentID="PhotoRoot"&gt;&lt;dc:title&gt;DSC00043.ARW&lt;/dc:title&gt;&lt;dc:date&gt;2024-06-12T09:02:00&lt;/dc:date&gt;&lt;upnp:class&gt;object.item.imageItem.photo&lt;/upnp:class&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN"&gt;http://127.0.0.1:9/TN_DSC00043.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG" size="180000"&gt;http://127.0.0.1:9/LRG_DSC00043.JPG&lt;/res&gt;&lt;/item&gt;&lt;item id="movie-1" parentID="PhotoRoot"&gt;&lt;dc:title&gt;C0006.MP4&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.videoItem&lt;/upnp:class&gt;&lt;res protocolInfo="http-get:*:video/mp4:*" size="9000000"&gt;http://127.0.0.1:9/C0006.MP4&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</Result>
+      <NumberReturned>3</NumberReturned>
+      <TotalMatches>3</TotalMatches>
+    </u:BrowseResponse>
+  </s:Body>
+</s:Envelope>`;
 
 test("liveview parser extracts a JPEG and keeps a partial packet", () => {
   const packet = encodeLiveviewPacket(jpeg, 7);
@@ -40,4 +59,78 @@ test("cross-site writes are refused when the browser labels them", () => {
   assert.equal(sameOriginWrite(blocked), false);
   assert.equal(sameOriginWrite(allowed), true);
   assert.equal(sameOriginWrite(unlabeled), true);
+});
+
+test("DIDL browse keeps folders, stills, and movies, and saves RAW as JPEG", () => {
+  const page = parseBrowseResponse(browseXml);
+  assert.equal(page.containers[0]?.id, "PhotoRoot/2024");
+  assert.equal(page.items.length, 2);
+  const raw = page.items[0];
+  const movie = page.items[1];
+  assert.equal(raw.title, "DSC00043.ARW");
+  assert.equal(raw.kind, "still");
+  assert.equal(pickThumbnail(raw)?.url, "http://127.0.0.1:9/TN_DSC00043.JPG");
+  assert.equal(pickOriginal(raw)?.url, "http://127.0.0.1:9/LRG_DSC00043.JPG");
+  assert.equal(downloadName(raw, pickOriginal(raw)), "DSC00043.JPG");
+  assert.equal(movie.kind, "movie");
+  assert.equal(pickOriginal(movie)?.url, "http://127.0.0.1:9/C0006.MP4");
+});
+
+test("transfer client lists PhotoRoot and refuses a foreign download host", async () => {
+  const jpegBody = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const server = createServer((request, response) => {
+    const url = request.url || "/";
+    if (request.method === "GET" && url === "/DmsDescPush.xml") {
+      response.writeHead(200, { "Content-Type": "text/xml" });
+      response.end(`<root><service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType><controlURL>/upnp/control/ContentDirectory</controlURL></service></root>`);
+      return;
+    }
+    if (request.method === "POST" && url === "/upnp/control/XPushList") {
+      response.writeHead(200, { "Content-Type": "text/xml" });
+      response.end(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body></s:Body></s:Envelope>`);
+      return;
+    }
+    if (request.method === "POST" && url === "/upnp/control/ContentDirectory") {
+      let body = "";
+      request.on("data", (chunk) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const objectId = body.match(/<ObjectID>([^<]*)<\/ObjectID>/)?.[1] ?? "";
+        response.writeHead(200, { "Content-Type": "text/xml" });
+        if (objectId === "PushRoot") {
+          response.end(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1"><Result>&lt;DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/"&gt;&lt;/DIDL-Lite&gt;</Result><NumberReturned>0</NumberReturned><TotalMatches>0</TotalMatches></u:BrowseResponse></s:Body></s:Envelope>`);
+          return;
+        }
+        const port = server.address() && typeof server.address() === "object" ? server.address().port : 0;
+        response.end(`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1"><Result>&lt;DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"&gt;&lt;item id="still-1" parentID="PhotoRoot"&gt;&lt;dc:title&gt;DSC00041.JPG&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.imageItem.photo&lt;/upnp:class&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN"&gt;http://127.0.0.1:${port}/thumb.jpg&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:*" size="4"&gt;http://127.0.0.1:${port}/orig.jpg&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</Result><NumberReturned>1</NumberReturned><TotalMatches>1</TotalMatches></u:BrowseResponse></s:Body></s:Envelope>`);
+      });
+      return;
+    }
+    if (request.method === "GET" && (url === "/thumb.jpg" || url === "/orig.jpg")) {
+      response.writeHead(200, { "Content-Type": "image/jpeg" });
+      response.end(jpegBody);
+      return;
+    }
+    response.writeHead(404);
+    response.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const session = await openTransfer("127.0.0.1", address.port);
+    assert.equal(session.root, "PhotoRoot");
+    assert.equal(session.items.length, 1);
+    assert.equal(session.items[0]?.savedName, "DSC00041.JPG");
+    const file = await fetchTransferFile(session, session.items[0].originalUrl);
+    assert.deepEqual(file.bytes, jpegBody);
+    await assert.rejects(
+      () => fetchTransferFile(session, "http://8.8.8.8/orig.jpg"),
+      /local|camera|address/i,
+    );
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
 });

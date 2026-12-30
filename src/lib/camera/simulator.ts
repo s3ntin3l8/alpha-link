@@ -346,3 +346,70 @@ export function createSimulator() {
 }
 
 export type Simulator = ReturnType<typeof createSimulator>;
+
+export type TransferSimulatorItem = {
+  id: string;
+  title: string;
+  takenAt: string;
+  kind: "still" | "movie";
+  savedName: string;
+};
+
+export function createTransferSimulator() {
+  const status = emptyStatus();
+  status.connected = true;
+  status.mode = "simulator";
+  status.role = "transfer";
+  status.model = "ILCE-7RM3 (simulator)";
+  status.host = "simulator";
+  status.endpoint = "simulator";
+  status.apiVersion = "simulator";
+  status.cameraStatus = "Transfer";
+  status.liveview = false;
+  status.transferRoot = "PhotoRoot";
+  status.transferNote =
+    "Simulator card. The real A7R III lists pictures only after Send to Smartphone is open on the body.";
+
+  const paint = createSimulator();
+  const files = new Map<string, { thumb: Buffer; original: Buffer; mime: string }>();
+  const items: TransferSimulatorItem[] = [
+    "DSC00041.JPG",
+    "DSC00042.JPG",
+    "DSC00043.ARW",
+    "DSC00044.JPG",
+    "DSC00045.JPG",
+    "C0006.MP4",
+  ].map((title, index) => {
+    const id = `sim-${index + 1}`;
+    const original = paint.nextFrame();
+    files.set(id, {
+      thumb: original,
+      original,
+      mime: title.endsWith(".MP4") ? "video/mp4" : "image/jpeg",
+    });
+    return {
+      id,
+      title,
+      takenAt: new Date(Date.UTC(2024, 5, 12, 9, index, 0)).toISOString(),
+      kind: title.endsWith(".MP4") ? "movie" : "still",
+      savedName: title.replace(/\.ARW$/i, ".JPG"),
+    };
+  });
+  status.cardItems = items;
+
+  return {
+    status: () => status,
+    items: () => items,
+    getFile: (id: string, size: "thumb" | "original") => {
+      const file = files.get(id);
+      if (!file) return null;
+      return {
+        bytes: size === "thumb" ? file.thumb : file.original,
+        contentType: size === "thumb" ? "image/jpeg" : file.mime,
+        name: items.find((item) => item.id === id)?.savedName ?? id,
+      };
+    },
+  };
+}
+
+export type TransferSimulator = ReturnType<typeof createTransferSimulator>;

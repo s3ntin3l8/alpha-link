@@ -15,6 +15,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import type { CameraStatus, SettingKey } from "@/lib/camera/types";
 import { emptyStatus } from "@/lib/camera/types";
+import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
   const response = await fetch(path, {
@@ -136,9 +137,9 @@ export function RemoteConsole() {
               Frame, focus, and fire the shutter from this screen.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">
-              This is a local stand-in for Imaging Edge Mobile. It talks to the camera over the
-              same Wi-Fi remote session the body already offers, then shows live view, exposure,
-              and the shutter in a browser.
+              This is a local stand-in for Imaging Edge Mobile. Remote shooting uses the camera
+              Wi-Fi control session. Picture transfer uses the separate Send to Smartphone session
+              the A7R III already offers.
             </p>
             <ol className="mt-8 grid gap-3 text-sm leading-6 text-foreground">
               <li>1. On the camera, set Airplane Mode to Off.</li>
@@ -146,6 +147,7 @@ export function RemoteConsole() {
               <li>3. Choose Connection. Press the Delete button if you need the SSID and password.</li>
               <li>4. Join the DIRECT-xxxx network from this computer.</li>
               <li>5. Come back here and connect. The camera is usually at 192.168.122.1.</li>
+              <li>6. To copy pictures already on the card, disconnect, then on the camera open MENU, Network, Send to Smartphone. Choose Select on Smartphone, join that Wi-Fi, and use Transfer pictures.</li>
             </ol>
           </section>
 
@@ -189,6 +191,18 @@ export function RemoteConsole() {
               <Button
                 variant="outline"
                 className="h-10 border-border bg-transparent text-foreground hover:bg-muted"
+                disabled={busy !== null || !cameraConnectAllowed}
+                onClick={() =>
+                  void run("transfer", async () => {
+                    return post("/api/connect", { mode: "transfer", host });
+                  })
+                }
+              >
+                {busy === "transfer" ? "Looking for pictures…" : "Transfer pictures from the card"}
+              </Button>
+              <Button
+                variant="outline"
+                className="h-10 border-border bg-transparent text-foreground hover:bg-muted"
                 disabled={busy !== null}
                 onClick={() =>
                   void run("sim", async () => {
@@ -200,14 +214,40 @@ export function RemoteConsole() {
               >
                 Open the simulator
               </Button>
+              <Button
+                variant="outline"
+                className="h-10 border-border bg-transparent text-foreground hover:bg-muted"
+                disabled={busy !== null}
+                onClick={() =>
+                  void run("transfer-sim", async () => {
+                    return post("/api/connect", { mode: "transfer-simulator" });
+                  })
+                }
+              >
+                Open the transfer simulator
+              </Button>
             </div>
             <p className="mt-4 text-xs leading-5 text-subtle">
-              The simulator is a stand-in body for trying the controls. It is labeled on the live
-              view and does not talk to your camera.
+              The simulators are stand-in bodies for trying the screens. They are labeled and do
+              not talk to your camera. Card transfer is not available while Ctrl w/ Smartphone is
+              the active camera mode.
             </p>
           </section>
         </div>
       </main>
+    );
+  }
+
+  if (status.role === "transfer") {
+    return (
+      <TransferConsole
+        status={status}
+        onDisconnect={() => void run("disconnect", () => post("/api/disconnect"))}
+        onRefresh={async () => {
+          const next = await post("/api/transfer");
+          setStatus(next);
+        }}
+      />
     );
   }
 

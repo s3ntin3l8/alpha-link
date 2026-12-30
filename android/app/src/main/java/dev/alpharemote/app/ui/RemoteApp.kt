@@ -483,6 +483,7 @@ internal fun RemoteScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1.2f).fillMaxHeight()) {
                         LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
+                        LiveHistogramPanel(frame)
                         LiveAidBar(
                             gridOn = gridOn,
                             highlightsOn = highlightsOn,
@@ -498,6 +499,7 @@ internal fun RemoteScreen(
             } else {
                 Column(Modifier.fillMaxSize()) {
                     LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
+                    LiveHistogramPanel(frame)
                     LiveAidBar(
                         gridOn = gridOn,
                         highlightsOn = highlightsOn,

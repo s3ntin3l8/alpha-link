@@ -14,6 +14,8 @@ import dev.alpharemote.app.ui.theme.AlphaRemoteTheme
 import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import kotlin.math.hypot
+import kotlin.math.sin
 
 class RemoteScreenSnapshotTest {
     @get:Rule
@@ -178,12 +180,42 @@ class RemoteScreenSnapshotTest {
         val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = Color.rgb(36, 52, 92)
-        canvas.drawRect(0f, 0f, 640f, 210f, paint)
-        paint.color = Color.rgb(255, 255, 250)
-        canvas.drawCircle(470f, 78f, 26f, paint)
-        paint.color = Color.rgb(28, 46, 52)
-        canvas.drawRect(0f, 210f, 640f, 360f, paint)
+        val pixels = IntArray(640 * 360)
+        for (y in 0 until 360) {
+            for (x in 0 until 640) {
+                pixels[y * 640 + x] = if (y < 210) {
+                    val haze = y / 210f
+                    var r = 28f + haze * 70f
+                    var g = 42f + haze * 48f
+                    var b = 78f + haze * 20f
+                    val d = hypot(x - 470f, y - 78f)
+                    if (d < 28f) {
+                        r = 255f
+                        g = 255f
+                        b = 250f
+                    } else if (d < 70f) {
+                        val glow = 1f - (d - 28f) / 42f
+                        r += glow * 90f
+                        g += glow * 50f
+                        b += glow * 10f
+                    }
+                    Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+                } else {
+                    val ridge = 210f + sin(x * 0.02f) * 10f + sin(x * 0.007f) * 16f
+                    if (y < ridge) {
+                        Color.rgb(36, 48, 42)
+                    } else {
+                        val water = sin(x * 0.08f + y * 0.04f) * 8f
+                        Color.rgb(
+                            (18f + water).toInt().coerceIn(0, 255),
+                            (46f + water).toInt().coerceIn(0, 255),
+                            (58f + water * 0.4f).toInt().coerceIn(0, 255),
+                        )
+                    }
+                }
+            }
+        }
+        bitmap.setPixels(pixels, 0, 640, 0, 0, 640, 360)
         paint.color = Color.rgb(244, 236, 210)
         paint.textSize = 28f
         canvas.drawText("A7R III SIM", 20f, 40f, paint)

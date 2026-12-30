@@ -191,13 +191,6 @@ export function LiveViewStage({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
-        <canvas
-          ref={histogramRef}
-          width={128}
-          height={64}
-          aria-label="Live view histogram"
-          className="pointer-events-none absolute top-3 left-3 h-16 w-32 rounded-md border border-white/20 bg-black/55"
-        />
         {canTouchAf ? (
           <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-foreground">
             Tap to focus
@@ -209,6 +202,19 @@ export function LiveViewStage({
           </div>
         ) : null}
         {!frameReady ? <span className="sr-only">Waiting for the live view histogram</span> : null}
+      </div>
+      <div className="border-t border-border bg-card px-4 py-3">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Luminance histogram</span>
+          <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Shadows to highlights</span>
+        </div>
+        <canvas
+          ref={histogramRef}
+          width={640}
+          height={88}
+          aria-label="Live view histogram"
+          className="h-[88px] w-full rounded-md border border-border bg-background"
+        />
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
         <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Live view aids</span>
@@ -251,18 +257,34 @@ export function LiveViewStage({
 function drawHistogram(canvas: HTMLCanvasElement, counts: number[]) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const cssWidth = Math.max(1, Math.round(canvas.clientWidth || canvas.width));
+  const cssHeight = Math.max(1, Math.round(canvas.clientHeight || canvas.height));
+  if (canvas.width !== cssWidth || canvas.height !== cssHeight) {
+    canvas.width = cssWidth;
+    canvas.height = cssHeight;
+  }
   const width = canvas.width;
   const height = canvas.height;
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "rgba(16, 17, 15, 0.2)";
+  ctx.fillStyle = "#10110f";
   ctx.fillRect(0, 0, width, height);
   const peak = histogramPeak(counts);
+  const chartTop = 6;
+  const chartBottom = height - 16;
+  const chartHeight = Math.max(1, chartBottom - chartTop);
   const barWidth = width / counts.length;
-  ctx.fillStyle = "#f3efe6";
   counts.forEach((count, index) => {
-    const barHeight = Math.round((count / peak) * (height - 4));
-    ctx.fillRect(index * barWidth, height - barHeight, Math.max(1, barWidth - 0.4), barHeight);
+    if (count <= 0) return;
+    const barHeight = Math.max(2, Math.round((count / peak) * chartHeight));
+    ctx.fillStyle = "#d7a15a";
+    ctx.fillRect(index * barWidth + 0.5, chartBottom - barHeight, Math.max(1.5, barWidth - 1), barHeight);
   });
+  ctx.fillStyle = "#f3efe6";
+  ctx.fillRect(0, chartBottom, width, 1);
+  ctx.font = "11px IBM Plex Sans, sans-serif";
+  ctx.fillStyle = "#e4ddd0";
+  ctx.fillText("Shadows", 6, height - 4);
+  const highlightLabel = "Highlights";
+  ctx.fillText(highlightLabel, width - ctx.measureText(highlightLabel).width - 6, height - 4);
 }
 
 export function StillReview({

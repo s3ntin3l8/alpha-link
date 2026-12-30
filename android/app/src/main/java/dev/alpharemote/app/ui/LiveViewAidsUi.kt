@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -42,8 +40,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.alpharemote.app.camera.CameraStatus
 import dev.alpharemote.app.camera.LiveViewAids
+import dev.alpharemote.app.ui.theme.Amber
 import dev.alpharemote.app.ui.theme.Cream
-import dev.alpharemote.app.ui.theme.Record
+import dev.alpharemote.app.ui.theme.Ink
 import kotlin.math.min
 
 @Composable
@@ -58,9 +57,6 @@ fun LivePane(
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bitmap = remember(frame) {
         frame?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    }
-    val histogram = remember(bitmap) {
-        bitmap?.let { LiveViewAids.histogramFromBitmap(it) } ?: IntArray(LiveViewAids.HISTOGRAM_BINS)
     }
     val highlightMask = remember(bitmap, highlightsOn) {
         if (!highlightsOn || bitmap == null) null else highlightBitmap(bitmap)
@@ -107,13 +103,6 @@ fun LivePane(
                 }
             }
         }
-        HistogramChart(
-            counts = histogram,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp)
-                .semantics { contentDescription = "Live view histogram" },
-        )
         if (status.canTouchAf) {
             Text(
                 "Tap to focus",
@@ -122,6 +111,35 @@ fun LivePane(
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+    }
+}
+
+@Composable
+fun LiveHistogramPanel(frame: ByteArray?) {
+    val counts = remember(frame) {
+        val bitmap = frame?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val values = bitmap?.let { LiveViewAids.histogramFromBitmap(it) } ?: IntArray(LiveViewAids.HISTOGRAM_BINS)
+        bitmap?.recycle()
+        values
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { contentDescription = "Live view histogram" },
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("LUMINANCE HISTOGRAM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("SHADOWS TO HIGHLIGHTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HistogramChart(
+            counts = counts,
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .height(72.dp),
+        )
     }
 }
 
@@ -198,21 +216,21 @@ fun StillReview(
 private fun HistogramChart(counts: IntArray, modifier: Modifier) {
     val peak = LiveViewAids.histogramPeak(counts)
     Canvas(
-        modifier
-            .width(112.dp)
-            .height(56.dp)
-            .background(Color.Black.copy(alpha = 0.55f)),
+        modifier.background(Ink),
     ) {
+        val chartBottom = size.height - 4f
+        val chartHeight = (chartBottom - 4f).coerceAtLeast(1f)
         val barWidth = size.width / counts.size.coerceAtLeast(1)
         counts.forEachIndexed { index, count ->
-            val barHeight = (count.toFloat() / peak) * (size.height - 4f)
+            if (count <= 0) return@forEachIndexed
+            val barHeight = ((count.toFloat() / peak) * chartHeight).coerceAtLeast(2f)
             drawRect(
-                color = Cream,
-                topLeft = Offset(index * barWidth, size.height - barHeight),
-                size = Size(min(barWidth, barWidth * 0.85f).coerceAtLeast(1f), barHeight),
+                color = Amber,
+                topLeft = Offset(index * barWidth + 0.5f, chartBottom - barHeight),
+                size = Size((barWidth - 1f).coerceAtLeast(1.5f), barHeight),
             )
         }
-        drawRect(color = Cream.copy(alpha = 0.25f), style = Stroke(width = 1f))
+        drawLine(Cream, Offset(0f, chartBottom), Offset(size.width, chartBottom), strokeWidth = 2f)
     }
 }
 

@@ -39,12 +39,22 @@ Shutter speed, aperture, ISO, compensation, self-timer, movie quality, and progr
 
 Location linkage is separate from the Wi-Fi remote. On the camera, turn Bluetooth Function on, leave Bluetooth Rmt Ctrl off, and turn Loc. Info. Link Set. on. For the first pairing, open Bluetooth Settings, Pairing. In the app, choose Find camera, then Pair, and allow location and nearby-device access. The app keeps sending the phone location while that link is on, including when you are shooting on the camera body. Stop location ends the Bluetooth session.
 
+Needs JDK 17 or newer and the Android SDK (platform 35). Point `ANDROID_HOME` at the SDK, or set `sdk.dir` in `android/local.properties`.
+
+Run the unit tests, check the screen snapshots, and build the debug APK:
+
+```bash
+bash android/scripts/test-and-apk.sh
+```
+
+The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator button works without the camera.
+
+To build the APK without the tests:
+
 ```bash
 cd android
 ./gradlew assembleDebug
 ```
-
-Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone. The simulator button works without the camera.
 
 A page opened on the public internet cannot reach the camera. The camera only answers on its own Wi-Fi, usually at `192.168.122.1`.
 

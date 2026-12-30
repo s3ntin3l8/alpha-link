@@ -48,7 +48,6 @@ import dev.alpharemote.app.ui.theme.Amber
 import dev.alpharemote.app.ui.theme.Cream
 import dev.alpharemote.app.ui.theme.Ink
 import dev.alpharemote.app.ui.theme.PlexMono
-import kotlin.math.max
 import kotlin.math.min
 
 @Composable
@@ -65,11 +64,10 @@ fun LiveStage(
     onTouchFocus: (Float, Float) -> Unit,
     onZoom: (String, String) -> Unit,
     onReview: () -> Unit,
-    fill: Boolean = false,
     modifier: Modifier,
 ) {
-    Box(modifier.background(Color.Black)) {
-        LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxSize(), fill)
+    Box(modifier.background(Ink)) {
+        LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxSize())
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -247,7 +245,6 @@ fun LivePane(
     highlightsOn: Boolean,
     onTouchFocus: (Float, Float) -> Unit,
     modifier: Modifier,
-    fill: Boolean = false,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bitmap = remember(frame) {
@@ -256,12 +253,11 @@ fun LivePane(
     val highlightMask = remember(bitmap, highlightsOn) {
         if (!highlightsOn || bitmap == null) null else highlightBitmap(bitmap)
     }
-    val scale = if (fill) ContentScale.Crop else ContentScale.Fit
     Box(
         modifier
-            .background(Color.Black)
+            .background(Ink)
             .onSizeChanged { size = it }
-            .pointerInput(status.canTouchAf, fill, bitmap) {
+            .pointerInput(status.canTouchAf, bitmap) {
                 detectTapGestures { offset ->
                     if (!status.canTouchAf || size.width == 0 || size.height == 0) return@detectTapGestures
                     val image = bitmap
@@ -273,7 +269,6 @@ fun LivePane(
                         Size(size.width.toFloat(), size.height.toFloat()),
                         image.width.toFloat(),
                         image.height.toFloat(),
-                        fill,
                     )
                     val x = (offset.x - fitted.left) / fitted.width * 100f
                     val y = (offset.y - fitted.top) / fitted.height * 100f
@@ -288,7 +283,7 @@ fun LivePane(
                 bitmap.asImageBitmap(),
                 contentDescription = "Camera live view",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = scale,
+                contentScale = ContentScale.Fit,
             )
         } else {
             Text("Waiting for live view", color = Color.White)
@@ -298,12 +293,12 @@ fun LivePane(
                 highlightMask.asImageBitmap(),
                 contentDescription = "Highlight warning",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = scale,
+                contentScale = ContentScale.Fit,
             )
         }
         Canvas(Modifier.fillMaxSize()) {
             if (gridOn && bitmap != null) {
-                val fitted = frameRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat(), fill)
+                val fitted = frameRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat())
                 val color = Cream.copy(alpha = 0.55f)
                 for (fraction in LiveViewAids.gridFractions()) {
                     val x = fitted.left + fitted.width * fraction
@@ -379,15 +374,11 @@ private fun HistogramChart(counts: IntArray, modifier: Modifier) {
 
 private data class FittedRect(val left: Float, val top: Float, val width: Float, val height: Float)
 
-private fun frameRect(box: Size, imageWidth: Float, imageHeight: Float, fill: Boolean): FittedRect {
+private fun frameRect(box: Size, imageWidth: Float, imageHeight: Float): FittedRect {
     if (box.width <= 0f || box.height <= 0f || imageWidth <= 0f || imageHeight <= 0f) {
         return FittedRect(0f, 0f, box.width, box.height)
     }
-    val scale = if (fill) {
-        max(box.width / imageWidth, box.height / imageHeight)
-    } else {
-        min(box.width / imageWidth, box.height / imageHeight)
-    }
+    val scale = min(box.width / imageWidth, box.height / imageHeight)
     val width = imageWidth * scale
     val height = imageHeight * scale
     return FittedRect((box.width - width) / 2f, (box.height - height) / 2f, width, height)

@@ -129,7 +129,6 @@ internal fun RemoteScreen(
                         onTouchFocus = onTouchFocus,
                         onZoom = onZoom,
                         onReview = onReview,
-                        fill = wide || landscape,
                         modifier = paneModifier,
                     )
                 }

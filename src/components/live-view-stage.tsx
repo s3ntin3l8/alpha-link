@@ -13,14 +13,11 @@ function frameRect(
   boxHeight: number,
   imageWidth: number,
   imageHeight: number,
-  fill: boolean,
 ) {
   if (boxWidth <= 0 || boxHeight <= 0 || imageWidth <= 0 || imageHeight <= 0) {
     return { x: 0, y: 0, width: boxWidth, height: boxHeight };
   }
-  const scale = fill
-    ? Math.max(boxWidth / imageWidth, boxHeight / imageHeight)
-    : Math.min(boxWidth / imageWidth, boxHeight / imageHeight);
+  const scale = Math.min(boxWidth / imageWidth, boxHeight / imageHeight);
   const width = imageWidth * scale;
   const height = imageHeight * scale;
   return {
@@ -51,7 +48,6 @@ export function LiveViewStage({
   onZoomStop,
   readout,
   statusLabel,
-  fill = false,
 }: {
   src: string;
   canTouchAf: boolean;
@@ -72,7 +68,6 @@ export function LiveViewStage({
   onZoomStop: (direction: "in" | "out") => void;
   readout: string;
   statusLabel: string;
-  fill?: boolean;
 }) {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -100,7 +95,7 @@ export function LiveViewStage({
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
 
-      const frame = frameRect(width, height, image.naturalWidth, image.naturalHeight, fill);
+      const frame = frameRect(width, height, image.naturalWidth, image.naturalHeight);
       const sample = sampleRef.current ?? document.createElement("canvas");
       sampleRef.current = sample;
       const sampleWidth = Math.min(image.naturalWidth, 320);
@@ -153,13 +148,13 @@ export function LiveViewStage({
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [fill, gridOn, highlightsOn, src]);
+  }, [gridOn, highlightsOn, src]);
 
   function handleClick(event: MouseEvent<HTMLImageElement>) {
     if (!canTouchAf) return;
     const box = event.currentTarget.getBoundingClientRect();
     const image = event.currentTarget;
-    const frame = frameRect(box.width, box.height, image.naturalWidth || box.width, image.naturalHeight || box.height, fill);
+    const frame = frameRect(box.width, box.height, image.naturalWidth || box.width, image.naturalHeight || box.height);
     const x = ((event.clientX - box.left - frame.x) / frame.width) * 100;
     const y = ((event.clientY - box.top - frame.y) / frame.height) * 100;
     if (x < 0 || y < 0 || x > 100 || y > 100) return;
@@ -179,14 +174,14 @@ export function LiveViewStage({
   }
 
   return (
-    <div className="relative h-full min-h-0 w-full bg-black">
+    <div className="relative h-full min-h-0 w-full bg-background">
       {/* Live view is a same-origin MJPEG stream from the local camera session. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={imageRef}
         src={src}
         alt="Camera live view"
-        className={`absolute inset-0 h-full w-full ${fill ? "object-cover" : "object-contain"}`}
+        className="absolute inset-0 h-full w-full object-contain"
         onClick={handleClick}
       />
       <canvas

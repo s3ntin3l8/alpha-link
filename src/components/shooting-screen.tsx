@@ -259,7 +259,6 @@ export function ShootingScreen({
       onZoomStop={onZoomStop}
       readout={readout}
       statusLabel={statusChip}
-      fill={layout !== "portrait"}
     />
   );
 

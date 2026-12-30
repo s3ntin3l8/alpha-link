@@ -27,6 +27,7 @@ data class CameraStatus(
     val flashMode: String = "",
     val driveMode: String = "",
     val movieQuality: String = "",
+    val movieFileFormat: String = "",
     val wirelessFlash: String = "",
     val programShift: Int = 0,
     val programShiftMin: Int = 0,
@@ -51,6 +52,7 @@ data class CameraStatus(
     val flashModes: List<String> = emptyList(),
     val driveModes: List<String> = emptyList(),
     val movieQualities: List<String> = emptyList(),
+    val movieFileFormats: List<String> = emptyList(),
     val wirelessFlashes: List<String> = emptyList(),
     val captures: List<CaptureShot> = emptyList(),
     val savedStill: String? = null,
@@ -77,4 +79,7 @@ data class CameraStatus(
 
     val showProgramShift: Boolean
         get() = exposureMode.contains("program", ignoreCase = true) && programShiftMax > programShiftMin
+
+    val showMovieFileFormat: Boolean
+        get() = movieFileFormats.isNotEmpty() && (simulator || availableApis.contains("setMovieFileFormat"))
 }

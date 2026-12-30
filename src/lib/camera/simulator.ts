@@ -210,12 +210,14 @@ export function createSimulator() {
     flashMode: ["off", "auto", "on", "slowSync", "rearSync"],
     driveMode: ["Single", "Continuous", "Spd Priority Cont.", "Self-timer"],
     movieQuality: ["60p 50M", "30p 50M", "24p 50M", "120p 100M"],
+    movieFileFormat: ["XAVC S 4K", "XAVC S", "MP4"],
     wirelessFlash: ["off", "on"],
   };
   status.selfTimer = 0;
   status.flashMode = "off";
   status.driveMode = "Single";
   status.movieQuality = "30p 50M";
+  status.movieFileFormat = "XAVC S";
   status.wirelessFlash = "off";
   status.programShift = 0;
   status.programShiftMin = -3;
@@ -229,6 +231,7 @@ export function createSimulator() {
     "setFlashMode",
     "setContShootingMode",
     "setMovieQuality",
+    "setMovieFileFormat",
     "setWirelessFlashSetting",
     "setProgramShift",
     "setTouchAFPosition",
@@ -301,6 +304,7 @@ export function createSimulator() {
       if (key === "flashMode") current.flashMode = value;
       if (key === "driveMode") current.driveMode = value;
       if (key === "movieQuality") current.movieQuality = value;
+      if (key === "movieFileFormat") current.movieFileFormat = value;
       if (key === "wirelessFlash") current.wirelessFlash = value;
       if (key === "shootMode" && value === "still" && current.recording) {
         current.recording = false;

@@ -652,6 +652,9 @@ private fun ControlPane(
         ChoiceRow("Flash", status.flashMode, status.flashModes, enabled) { onSetting("flashMode", it) }
         ChoiceRow("Wireless flash", status.wirelessFlash, status.wirelessFlashes, enabled) { onSetting("wirelessFlash", it) }
         SteppedSlider("Movie quality", status.movieQuality, status.movieQualities, enabled) { onSetting("movieQuality", it) }
+        if (status.showMovieFileFormat) {
+            ChoiceRow("Movie file format", status.movieFileFormat, status.movieFileFormats, enabled) { onSetting("movieFileFormat", it) }
+        }
         if (status.showProgramShift) {
             IntSlider(
                 label = "Program shift",

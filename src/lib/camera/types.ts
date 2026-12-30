@@ -41,6 +41,7 @@ export type CameraStatus = {
   flashMode: string;
   driveMode: string;
   movieQuality: string;
+  movieFileFormat: string;
   wirelessFlash: string;
   programShift: number;
   programShiftMin: number;
@@ -67,6 +68,7 @@ export type CameraStatus = {
     flashMode: string[];
     driveMode: string[];
     movieQuality: string[];
+    movieFileFormat: string[];
     wirelessFlash: string[];
   };
   captures: CaptureSummary[];
@@ -89,6 +91,7 @@ export const SETTING_KEYS = [
   "flashMode",
   "driveMode",
   "movieQuality",
+  "movieFileFormat",
   "wirelessFlash",
   "programShift",
 ] as const;
@@ -120,6 +123,7 @@ export function emptyStatus(): CameraStatus {
     flashMode: "",
     driveMode: "",
     movieQuality: "",
+    movieFileFormat: "",
     wirelessFlash: "",
     programShift: 0,
     programShiftMin: 0,
@@ -146,6 +150,7 @@ export function emptyStatus(): CameraStatus {
       flashMode: [],
       driveMode: [],
       movieQuality: [],
+      movieFileFormat: [],
       wirelessFlash: [],
     },
     captures: [],

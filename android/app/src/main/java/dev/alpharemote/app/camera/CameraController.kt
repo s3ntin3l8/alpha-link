@@ -246,6 +246,12 @@ class CameraController(private val context: Context) {
                 JSONArray().put(JSONObject().put("contShootingMode", value)),
             )
             "movieQuality" -> camera.call("setMovieQuality", JSONArray().put(value))
+            "movieFileFormat" -> {
+                if (!_status.value.availableApis.contains("setMovieFileFormat")) {
+                    error("This camera does not list movie file format.")
+                }
+                camera.call("setMovieFileFormat", JSONArray().put(JSONObject().put("movieFileFormat", value)))
+            }
             "wirelessFlash" -> camera.call("setWirelessFlashSetting", JSONArray().put(value))
             "programShift" -> camera.call("setProgramShift", JSONArray().put(value.toInt()))
         }
@@ -488,6 +494,7 @@ class CameraController(private val context: Context) {
         next = readSelfTimer(camera, next)
         next = readPair(camera, "getAvailableFlashMode", next) { s, current, options -> s.copy(flashMode = current, flashModes = options) }
         next = readDrive(camera, next)
+        next = readMovieFileFormat(camera, next)
         next = readPair(camera, "getAvailableMovieQuality", next) { s, current, options -> s.copy(movieQuality = current, movieQualities = options) }
         next = readPair(camera, "getAvailableWirelessFlashSetting", next) { s, current, options -> s.copy(wirelessFlash = current, wirelessFlashes = options) }
         next = readEv(camera, next)
@@ -554,6 +561,30 @@ class CameraController(private val context: Context) {
                 for (i in 0 until array.length()) options += array.optInt(i).toString()
             }
             status.copy(selfTimer = result.optInt(0, status.selfTimer), selfTimers = options)
+        } catch (_: Exception) {
+            status
+        }
+    }
+
+    private fun readMovieFileFormat(camera: SonyClient, status: CameraStatus): CameraStatus {
+        try {
+            val parsed = movieFileFormatsFromResult(camera.call("getAvailableMovieFileFormat"))
+            if (parsed.second.isNotEmpty() || parsed.first.isNotBlank()) {
+                return status.copy(
+                    movieFileFormat = parsed.first.ifBlank { status.movieFileFormat },
+                    movieFileFormats = parsed.second.ifEmpty { status.movieFileFormats },
+                )
+            }
+        } catch (_: Exception) {
+            // Fall through to the supported-format reads when the body skips the available list.
+        }
+        return try {
+            val supported = movieFileFormatsFromResult(camera.call("getSupportedMovieFileFormat"))
+            val current = movieFileFormatsFromResult(camera.call("getMovieFileFormat"))
+            status.copy(
+                movieFileFormat = current.first.ifBlank { status.movieFileFormat },
+                movieFileFormats = supported.second.ifEmpty { status.movieFileFormats },
+            )
         } catch (_: Exception) {
             status
         }
@@ -662,6 +693,10 @@ class CameraController(private val context: Context) {
                 "movieQuality" -> next = next.copy(
                     movieQuality = row.optString("currentMovieQuality", next.movieQuality),
                     movieQualities = jsonStrings(row.optJSONArray("movieQualityCandidates")).ifEmpty { next.movieQualities },
+                )
+                "movieFileFormat" -> next = next.copy(
+                    movieFileFormat = row.optString("movieFileFormat", row.optString("currentMovieFileFormat", next.movieFileFormat)),
+                    movieFileFormats = jsonStrings(row.optJSONArray("candidate")).ifEmpty { next.movieFileFormats },
                 )
                 "focusStatus" -> next = next.copy(focusStatus = row.optString("focusStatus"))
                 "recordingTime" -> {

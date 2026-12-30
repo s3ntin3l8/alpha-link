@@ -16,6 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import type { CameraStatus, SettingKey } from "@/lib/camera/types";
 import { emptyStatus } from "@/lib/camera/types";
 import { zoomControlVisible } from "@/lib/camera/zoom";
+import { movieFileFormatVisible } from "@/lib/camera/movie-format";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -619,6 +620,19 @@ export function RemoteConsole() {
               options={status.candidates.movieQuality}
               disabled={busy !== null}
               onChange={(value) => void changeSetting("movieQuality", value)}
+            />
+          ) : null}
+          {movieFileFormatVisible({
+            simulator: status.mode === "simulator",
+            availableApis: status.availableApis,
+            candidates: status.candidates.movieFileFormat,
+          }) ? (
+            <SettingSelect
+              label="Movie file format"
+              value={status.movieFileFormat}
+              options={status.candidates.movieFileFormat}
+              disabled={busy !== null}
+              onChange={(value) => void changeSetting("movieFileFormat", value)}
             />
           ) : null}
           {showProgramShift ? (

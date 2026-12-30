@@ -48,6 +48,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun setSetting(key: String, value: String) = launch { controller.setSetting(key, value) }
     fun halfPress(active: Boolean) = launch { controller.halfPress(active) }
     fun touchFocus(x: Float, y: Float) = launch { controller.touchFocus(x, y) }
+    fun zoom(direction: String, movement: String) = launch { controller.zoom(direction, movement) }
     fun capture() = launch { controller.capture() }
     fun setBulb(active: Boolean) = launch { controller.setBulb(active) }
     fun setBurst(active: Boolean) = launch { controller.setBurst(active) }

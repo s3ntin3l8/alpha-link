@@ -84,6 +84,7 @@ class RemoteScreenSnapshotTest {
                     onSetting = { _, _ -> },
                     onHalfPress = {},
                     onTouchFocus = { _, _ -> },
+                    onZoom = { _, _ -> },
                     onCapture = {},
                     onBulb = {},
                     onBurst = {},

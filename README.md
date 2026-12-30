@@ -18,6 +18,7 @@ On a computer that has joined the camera network, the app can:
 - Start and stop movie recording
 - Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, and program shift when the body offers those controls
 - Tap the live view to set a focus point when the camera lists touch AF
+- Zoom in and out when the body lists `actZoom` and a power-zoom lens is reporting its position
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
 - Save the postview JPEG from each single remote still to this computer, and keep that preview in the session strip
 - Copy pictures from the card when the camera is in Send to Smartphone
@@ -32,7 +33,7 @@ The Android app can join the camera Wi-Fi from the QR code or by touching the ph
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
 
-Some controls from older Sony bodies are often missing on this generation, including card transfer through the shooting API, silent shooting, and sometimes touch AF. The app asks the camera which commands are available and hides the rest. Exposure mode, ISO, shutter, aperture, white balance, and focus still have to be allowed by the physical dial.
+Some controls from older Sony bodies are often missing on this generation, including card transfer through the shooting API, silent shooting, and sometimes touch AF. Power zoom appears only when the camera lists `actZoom` and the mounted lens reports a zoom box. A prime or a lens without power zoom leaves those buttons hidden. The app asks the camera which commands are available and hides the rest. Exposure mode, ISO, shutter, aperture, white balance, and focus still have to be allowed by the physical dial.
 
 To copy pictures already on the card:
 

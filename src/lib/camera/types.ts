@@ -50,6 +50,8 @@ export type CameraStatus = {
   batteryPercent: number | null;
   recording: boolean;
   recordingSeconds: number;
+  zoomPosition: number | null;
+  zoomNumberBox: number | null;
   liveview: boolean;
   lastError: string | null;
   availableApis: string[];
@@ -127,6 +129,8 @@ export function emptyStatus(): CameraStatus {
     batteryPercent: null,
     recording: false,
     recordingSeconds: 0,
+    zoomPosition: null,
+    zoomNumberBox: null,
     liveview: false,
     lastError: null,
     availableApis: [],

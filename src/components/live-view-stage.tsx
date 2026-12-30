@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import {
   gridFractions,
   histogramFromRgba,
@@ -34,25 +33,41 @@ export function LiveViewStage({
   canTouchAf,
   recording,
   recordingSeconds,
+  histogramOn,
   gridOn,
   highlightsOn,
+  onToggleHistogram,
   onToggleGrid,
   onToggleHighlights,
   onTouchFocus,
-  canReview,
+  lastShotSrc,
   onReview,
+  showZoom,
+  zoomLabel,
+  onZoomStart,
+  onZoomStop,
+  readout,
+  statusLabel,
 }: {
   src: string;
   canTouchAf: boolean;
   recording: boolean;
   recordingSeconds: number;
+  histogramOn: boolean;
   gridOn: boolean;
   highlightsOn: boolean;
+  onToggleHistogram: () => void;
   onToggleGrid: () => void;
   onToggleHighlights: () => void;
   onTouchFocus: (x: number, y: number) => void;
-  canReview: boolean;
+  lastShotSrc: string | null;
   onReview: () => void;
+  showZoom: boolean;
+  zoomLabel: string;
+  onZoomStart: (direction: "in" | "out") => void;
+  onZoomStop: (direction: "in" | "out") => void;
+  readout: string;
+  statusLabel: string;
 }) {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -99,20 +114,7 @@ export function LiveViewStage({
       drawHistogram(histogram, counts);
 
       if (gridOn) {
-        ctx.strokeStyle = "rgba(243, 239, 230, 0.55)";
-        ctx.lineWidth = 1;
-        for (const fraction of gridFractions()) {
-          const x = frame.x + frame.width * fraction;
-          const y = frame.y + frame.height * fraction;
-          ctx.beginPath();
-          ctx.moveTo(x, frame.y);
-          ctx.lineTo(x, frame.y + frame.height);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(frame.x, y);
-          ctx.lineTo(frame.x + frame.width, y);
-          ctx.stroke();
-        }
+        strokeGrid(ctx, frame);
       }
 
       if (highlightsOn) {
@@ -135,22 +137,7 @@ export function LiveViewStage({
           }
         }
         ctx.putImageData(overlayData, 0, 0);
-        if (gridOn) {
-          ctx.strokeStyle = "rgba(243, 239, 230, 0.55)";
-          ctx.lineWidth = 1;
-          for (const fraction of gridFractions()) {
-            const x = frame.x + frame.width * fraction;
-            const y = frame.y + frame.height * fraction;
-            ctx.beginPath();
-            ctx.moveTo(x, frame.y);
-            ctx.lineTo(x, frame.y + frame.height);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(frame.x, y);
-            ctx.lineTo(frame.x + frame.width, y);
-            ctx.stroke();
-          }
-        }
+        if (gridOn) strokeGrid(ctx, frame);
       }
       setFrameReady(true);
     };
@@ -174,84 +161,135 @@ export function LiveViewStage({
     onTouchFocus(x, y);
   }
 
+  function zoomHandlers(direction: "in" | "out") {
+    return {
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        onZoomStart(direction);
+      },
+      onPointerUp: () => onZoomStop(direction),
+      onPointerLeave: () => onZoomStop(direction),
+      onPointerCancel: () => onZoomStop(direction),
+    };
+  }
+
   return (
-    <div>
-      <div className="relative bg-black">
-        {/* Live view is a same-origin MJPEG stream from the local camera session. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          ref={imageRef}
-          src={src}
-          alt="Camera live view"
-          className="aspect-[16/9] w-full object-contain"
-          onClick={handleClick}
-        />
-        <canvas
-          ref={overlayRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-        />
-        {canTouchAf ? (
-          <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-foreground">
-            Tap to focus
-          </div>
-        ) : null}
-        {recording ? (
-          <div className="absolute top-3 right-3 rounded-full bg-record px-3 py-1 text-xs tracking-wide">
-            REC {recordingSeconds}s
-          </div>
-        ) : null}
-        {!frameReady ? <span className="sr-only">Waiting for the live view histogram</span> : null}
-      </div>
-      <div className="border-t border-border bg-card px-4 py-3">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Luminance histogram</span>
-          <span className="text-[11px] tracking-[0.14em] text-subtle uppercase">Shadows to highlights</span>
+    <div className="relative h-full min-h-0 w-full bg-black">
+      {/* Live view is a same-origin MJPEG stream from the local camera session. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imageRef}
+        src={src}
+        alt="Camera live view"
+        className="absolute inset-0 h-full w-full object-contain"
+        onClick={handleClick}
+      />
+      <canvas
+        ref={overlayRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+      />
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+        <div className="rounded-full bg-black/55 px-3 py-1 text-xs text-foreground">{statusLabel}</div>
+        <div className="pointer-events-auto flex gap-1.5">
+          <AidToggle label="Hist" pressed={histogramOn} onClick={onToggleHistogram} />
+          <AidToggle label="Grid" pressed={gridOn} onClick={onToggleGrid} />
+          <AidToggle label="High" pressed={highlightsOn} onClick={onToggleHighlights} />
         </div>
-        <canvas
-          ref={histogramRef}
-          width={640}
-          height={88}
-          aria-label="Live view histogram"
-          className="h-[88px] w-full rounded-md border border-border bg-background"
-        />
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
-        <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Live view aids</span>
-        <Button
-          type="button"
-          variant={gridOn ? "default" : "outline"}
-          className={gridOn ? "h-9" : "h-9 border-border bg-card text-foreground"}
-          aria-pressed={gridOn}
-          onClick={onToggleGrid}
-        >
-          Grid {gridOn ? "on" : "off"}
-        </Button>
-        <Button
-          type="button"
-          variant={highlightsOn ? "default" : "outline"}
-          className={highlightsOn ? "h-9" : "h-9 border-border bg-card text-foreground"}
-          aria-pressed={highlightsOn}
-          onClick={onToggleHighlights}
-        >
-          Highlights {highlightsOn ? "on" : "off"}
-        </Button>
-        {canReview ? (
-          <Button
+      <canvas
+        ref={histogramRef}
+        width={160}
+        height={56}
+        aria-label="Live view histogram"
+        className={`pointer-events-none absolute top-12 left-3 h-14 w-40 rounded-md border border-white/15 bg-black/70 ${histogramOn ? "" : "hidden"}`}
+      />
+      {recording ? (
+        <div className="absolute top-12 right-3 rounded-full bg-record px-3 py-1 text-xs tracking-wide">
+          REC {formatRecording(recordingSeconds)}
+        </div>
+      ) : null}
+      {showZoom ? (
+        <div className="absolute top-1/2 right-3 flex -translate-y-1/2 flex-col items-center gap-1.5">
+          <button
             type="button"
-            variant="outline"
-            className="h-9 border-border bg-card text-foreground"
-            onClick={onReview}
+            aria-label="Zoom in"
+            className="grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
+            {...zoomHandlers("in")}
           >
-            Review last still
-          </Button>
-        ) : null}
-        <span className="text-xs text-subtle">
-          Histogram, grid, and highlights are drawn from the live-view JPEG.
-        </span>
+            +
+          </button>
+          <span className="rounded-full bg-black/60 px-2 py-0.5 font-mono text-[11px] text-foreground">{zoomLabel}</span>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            className="grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
+            {...zoomHandlers("out")}
+          >
+            −
+          </button>
+        </div>
+      ) : null}
+      {lastShotSrc ? (
+        <button
+          type="button"
+          aria-label="Review last still"
+          className="absolute bottom-3 left-3 overflow-hidden rounded-md border border-white/70"
+          onClick={onReview}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={lastShotSrc} alt="Last shot" className="h-14 w-14 object-cover" />
+        </button>
+      ) : null}
+      <div className="pointer-events-none absolute inset-x-16 bottom-3 flex justify-center">
+        <div className="rounded-full bg-black/60 px-3 py-1 font-mono text-xs text-foreground">{readout}</div>
       </div>
+      {!frameReady ? <span className="sr-only">Waiting for the live view histogram</span> : null}
     </div>
   );
+}
+
+function AidToggle({
+  label,
+  pressed,
+  onClick,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`rounded-full px-2.5 py-1 text-[11px] tracking-[0.12em] uppercase ${
+        pressed ? "bg-primary text-primary-foreground" : "bg-black/55 text-foreground"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function strokeGrid(
+  ctx: CanvasRenderingContext2D,
+  frame: { x: number; y: number; width: number; height: number },
+) {
+  ctx.strokeStyle = "rgba(243, 239, 230, 0.55)";
+  ctx.lineWidth = 1;
+  for (const fraction of gridFractions()) {
+    const x = frame.x + frame.width * fraction;
+    const y = frame.y + frame.height * fraction;
+    ctx.beginPath();
+    ctx.moveTo(x, frame.y);
+    ctx.lineTo(x, frame.y + frame.height);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(frame.x, y);
+    ctx.lineTo(frame.x + frame.width, y);
+    ctx.stroke();
+  }
 }
 
 function drawHistogram(canvas: HTMLCanvasElement, counts: number[]) {
@@ -268,8 +306,8 @@ function drawHistogram(canvas: HTMLCanvasElement, counts: number[]) {
   ctx.fillStyle = "#10110f";
   ctx.fillRect(0, 0, width, height);
   const peak = histogramPeak(counts);
-  const chartTop = 6;
-  const chartBottom = height - 16;
+  const chartTop = 4;
+  const chartBottom = height - 4;
   const chartHeight = Math.max(1, chartBottom - chartTop);
   const barWidth = width / counts.length;
   counts.forEach((count, index) => {
@@ -278,13 +316,12 @@ function drawHistogram(canvas: HTMLCanvasElement, counts: number[]) {
     ctx.fillStyle = "#d7a15a";
     ctx.fillRect(index * barWidth + 0.5, chartBottom - barHeight, Math.max(1.5, barWidth - 1), barHeight);
   });
-  ctx.fillStyle = "#f3efe6";
-  ctx.fillRect(0, chartBottom, width, 1);
-  ctx.font = "11px IBM Plex Sans, sans-serif";
-  ctx.fillStyle = "#e4ddd0";
-  ctx.fillText("Shadows", 6, height - 4);
-  const highlightLabel = "Highlights";
-  ctx.fillText(highlightLabel, width - ctx.measureText(highlightLabel).width - 6, height - 4);
+}
+
+function formatRecording(seconds: number) {
+  const mins = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
 export function StillReview({
@@ -320,18 +357,21 @@ export function StillReview({
         </div>
         <div className="flex gap-2">
           {onDownload ? (
-            <Button
+            <button
               type="button"
-              variant="outline"
-              className="border-border bg-card text-foreground"
+              className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground"
               onClick={onDownload}
             >
               Download this still
-            </Button>
+            </button>
           ) : null}
-          <Button type="button" className="bg-primary text-primary-foreground" onClick={onClose}>
+          <button
+            type="button"
+            className="rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+            onClick={onClose}
+          >
             Close review
-          </Button>
+          </button>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-4">

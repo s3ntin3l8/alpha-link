@@ -14,7 +14,7 @@ import {
 } from "./transfer";
 import { movieFileFormatsFromResult } from "./movie-format";
 import { clampColorTemperature, whiteBalanceFromAvailable } from "./white-balance";
-import { intervalVisible, parseIntervalRequest } from "./interval";
+import { intervalVisible, LOCK_GAP_MS, parseIntervalRequest, parseLockDelay } from "./interval";
 import {
   applyPresetSettings,
   parsePresetSettings,
@@ -762,7 +762,7 @@ async function takeStill() {
   const s = session();
   if (s.simulator) {
     const id = await s.simulator.capture();
-    const jpeg = s.simulator.getCapture(id);
+    const jpeg = s.simulator?.getCapture(id);
     if (jpeg) publishFrame(jpeg);
     s.status.savedStill = remoteStillFileName(id);
     return publicStatus();
@@ -831,6 +831,16 @@ function waitForInterval(ms: number, signal: AbortSignal) {
   });
 }
 
+async function waitSeconds(seconds: number, signal: AbortSignal) {
+  const s = session();
+  for (let left = seconds; left > 0; left -= 1) {
+    if (signal.aborted) break;
+    s.status.intervalWaitSeconds = left;
+    await waitForInterval(1000, signal);
+  }
+  s.status.intervalWaitSeconds = 0;
+}
+
 async function runInterval(seconds: number, count: number, signal: AbortSignal) {
   const s = session();
   try {
@@ -840,15 +850,34 @@ async function runInterval(seconds: number, count: number, signal: AbortSignal) 
       s.status.intervalTaken = taken + 1;
       s.status.intervalRemaining = count - taken - 1;
       if (taken + 1 >= count || signal.aborted) break;
-      for (let left = seconds; left > 0; left -= 1) {
-        if (signal.aborted) break;
-        s.status.intervalWaitSeconds = left;
-        await waitForInterval(1000, signal);
-      }
-      s.status.intervalWaitSeconds = 0;
+      await waitSeconds(seconds, signal);
     }
   } catch (error) {
-    s.status.lastError = error instanceof Error ? error.message : "The interval timer stopped.";
+    if (s.status.connected) {
+      s.status.lastError = error instanceof Error ? error.message : "The interval timer stopped.";
+    }
+  } finally {
+    if (s.intervalAbort?.signal === signal) s.intervalAbort = null;
+    s.status.intervalRunning = false;
+    s.status.intervalWaitSeconds = 0;
+  }
+}
+
+async function runShutterLock(delay: number, signal: AbortSignal) {
+  const s = session();
+  try {
+    await waitSeconds(delay, signal);
+    while (!signal.aborted && s.status.connected) {
+      await takeStill();
+      s.status.intervalTaken += 1;
+      s.status.intervalRemaining = 0;
+      if (signal.aborted || !s.status.connected) break;
+      await waitForInterval(LOCK_GAP_MS, signal);
+    }
+  } catch (error) {
+    if (s.status.connected) {
+      s.status.lastError = error instanceof Error ? error.message : "The shutter lock stopped.";
+    }
   } finally {
     if (s.intervalAbort?.signal === signal) s.intervalAbort = null;
     s.status.intervalRunning = false;
@@ -882,6 +911,35 @@ export async function startInterval(seconds: unknown, count: unknown) {
   s.status.intervalWaitSeconds = 0;
   s.status.lastError = null;
   void runInterval(request.seconds, request.count, abort.signal);
+  return publicStatus();
+}
+
+export async function startShutterLock(delay: unknown) {
+  const s = session();
+  if (!s.status.connected || s.status.role !== "shooting") {
+    throw new Error("Connect to the camera first.");
+  }
+  if (s.status.intervalRunning) throw new Error("The interval timer is already running.");
+  const seconds = parseLockDelay(delay);
+  const shootMode = s.simulator ? s.simulator.status().shootMode : s.status.shootMode;
+  const availableApis = s.simulator ? s.simulator.status().availableApis : s.status.availableApis;
+  if (
+    !intervalVisible({
+      simulator: s.mode === "simulator",
+      shootMode,
+      availableApis,
+    })
+  ) {
+    throw new Error("This camera does not list remote still capture.");
+  }
+  const abort = new AbortController();
+  s.intervalAbort = abort;
+  s.status.intervalRunning = true;
+  s.status.intervalTaken = 0;
+  s.status.intervalRemaining = 0;
+  s.status.intervalWaitSeconds = seconds;
+  s.status.lastError = null;
+  void runShutterLock(seconds, abort.signal);
   return publicStatus();
 }
 

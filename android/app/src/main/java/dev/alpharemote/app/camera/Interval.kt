@@ -27,4 +27,14 @@ object Interval {
         if (availableApis.isEmpty()) return true
         return availableApis.contains("actTakePicture")
     }
+
+    val LOCK_DELAYS = listOf(3, 5, 10)
+    const val LOCK_GAP_MS = 400L
+
+    fun parseLockDelay(delay: Int): Int {
+        if (delay != 3 && delay != 5 && delay != 10) {
+            error("Lock delay must be 3, 5, or 10 seconds.")
+        }
+        return delay
+    }
 }

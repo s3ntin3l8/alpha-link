@@ -119,6 +119,7 @@ class RemoteScreenSnapshotTest {
                 RemoteScreen(
                     status = previewStatus(),
                     frame = previewFrame(),
+                    histogramOn = true,
                     gridOn = gridOn,
                     highlightsOn = highlightsOn,
                     location = LocationLinkStatus(),
@@ -173,7 +174,9 @@ class RemoteScreenSnapshotTest {
         movieQualities = listOf("60p 50M", "30p 50M", "24p 50M"),
         movieFileFormats = listOf("XAVC S 4K", "XAVC S", "MP4"),
         wirelessFlashes = listOf("off", "on"),
-        availableApis = listOf("setTouchAFPosition", "startBulbShooting", "startContShooting", "setMovieFileFormat"),
+        zoomPosition = 42,
+        zoomNumberBox = 1,
+        availableApis = listOf("setTouchAFPosition", "startBulbShooting", "startContShooting", "setMovieFileFormat", "actZoom"),
     )
 
     private fun previewFrame(): ByteArray {

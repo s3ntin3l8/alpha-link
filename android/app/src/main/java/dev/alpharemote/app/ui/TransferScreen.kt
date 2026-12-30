@@ -46,7 +46,20 @@ internal fun TransferScreen(
     onDownload: (List<String>, String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(setOf<String>()) }
-    var size by remember { mutableStateOf("original") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var size by remember {
+        mutableStateOf(
+            context.getSharedPreferences("alpha-remote", android.content.Context.MODE_PRIVATE)
+                .getString("transfer-size", "original") ?: "original",
+        )
+    }
+    fun chooseSize(next: String) {
+        size = next
+        context.getSharedPreferences("alpha-remote", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString("transfer-size", next)
+            .apply()
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -106,9 +119,9 @@ internal fun TransferScreen(
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("original" to "Original", "2m" to "2M", "vga" to "VGA").forEach { (value, label) ->
                     if (size == value) {
-                        Button(onClick = { size = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        Button(onClick = { chooseSize(value) }, modifier = Modifier.weight(1f)) { Text(label) }
                     } else {
-                        OutlinedButton(onClick = { size = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                        OutlinedButton(onClick = { chooseSize(value) }, modifier = Modifier.weight(1f)) { Text(label) }
                     }
                 }
             }

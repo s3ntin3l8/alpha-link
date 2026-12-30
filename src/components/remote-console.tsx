@@ -17,6 +17,7 @@ import type { CameraStatus, SettingKey } from "@/lib/camera/types";
 import { emptyStatus } from "@/lib/camera/types";
 import { zoomControlVisible } from "@/lib/camera/zoom";
 import { movieFileFormatVisible } from "@/lib/camera/movie-format";
+import { rememberedCameraHost } from "@/lib/camera/remember";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -81,7 +82,14 @@ function SettingSelect({
 export function RemoteConsole() {
   const [status, setStatus] = useState<CameraStatus>(emptyStatus());
   const [cameraConnectAllowed, setCameraConnectAllowed] = useState(true);
-  const [host, setHost] = useState("192.168.122.1");
+  const [host, setHost] = useState(() => {
+    if (typeof window === "undefined") return "192.168.122.1";
+    return rememberedCameraHost(window.localStorage.getItem("alpha-remote-camera-host")) ?? "192.168.122.1";
+  });
+  const [rememberedHost, setRememberedHost] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return rememberedCameraHost(window.localStorage.getItem("alpha-remote-camera-host"));
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [liveNonce, setLiveNonce] = useState(0);
@@ -188,6 +196,8 @@ export function RemoteConsole() {
                 onClick={() =>
                   void run("connect", async () => {
                     const next = await post("/api/connect", { mode: "camera", host });
+                    window.localStorage.setItem("alpha-remote-camera-host", host);
+                    setRememberedHost(host);
                     setLiveNonce((n) => n + 1);
                     return next;
                   })
@@ -199,6 +209,23 @@ export function RemoteConsole() {
                     ? "Connect to A7R III"
                     : "Camera connect needs the local app"}
               </Button>
+              {rememberedHost ? (
+                <Button
+                  variant="outline"
+                  className="h-10 border-border bg-transparent text-foreground hover:bg-muted"
+                  disabled={busy !== null || !cameraConnectAllowed}
+                  onClick={() =>
+                    void run("reconnect", async () => {
+                      const next = await post("/api/connect", { mode: "camera", host: rememberedHost });
+                      setHost(rememberedHost);
+                      setLiveNonce((n) => n + 1);
+                      return next;
+                    })
+                  }
+                >
+                  {busy === "reconnect" ? "Reconnecting…" : `Reconnect to ${rememberedHost}`}
+                </Button>
+              ) : null}
               <Button
                 variant="outline"
                 className="h-10 border-border bg-transparent text-foreground hover:bg-muted"

@@ -73,6 +73,8 @@ fun RemoteApp(viewModel: RemoteViewModel) {
     val linkMessage by viewModel.linkMessage.collectAsStateWithLifecycle()
     val linkError by viewModel.linkError.collectAsStateWithLifecycle()
     val pendingWifi by viewModel.pendingWifi.collectAsStateWithLifecycle()
+    val savedCamera by viewModel.savedCamera.collectAsStateWithLifecycle()
+    val pendingHost by viewModel.pendingHost.collectAsStateWithLifecycle()
     var pendingScan by remember { mutableStateOf(false) }
     var scanningQr by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -85,7 +87,7 @@ fun RemoteApp(viewModel: RemoteViewModel) {
             viewModel.clearPendingWifi()
             viewModel.reportLinkError("Nearby Wi-Fi access is needed to join the camera.")
         } else {
-            viewModel.joinPendingWifi("192.168.122.1")
+            viewModel.joinPendingWifi(pendingHost)
         }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -119,7 +121,7 @@ fun RemoteApp(viewModel: RemoteViewModel) {
         val needed = wifiJoinPermissions().filter {
             androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
         }
-        if (needed.isEmpty()) viewModel.joinPendingWifi("192.168.122.1")
+        if (needed.isEmpty()) viewModel.joinPendingWifi(pendingHost)
         else joinPermissions.launch(needed.toTypedArray())
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -146,6 +148,9 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 linkMessage = linkMessage,
                 linkError = linkError,
                 nfcHint = nfcHint(nfcAdapter),
+                savedSsid = savedCamera?.ssid,
+                onReconnect = { host -> viewModel.reconnectSaved(host) },
+                onForgetCamera = viewModel::forgetSavedCamera,
                 onScanQr = {
                     val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                         context,
@@ -248,6 +253,9 @@ internal fun ConnectScreen(
     linkError: String? = null,
     nfcHint: String = "Or touch the phone to the camera N mark. The camera should be in shooting mode, with Ctrl w/ Smartphone on.",
     onScanQr: () -> Unit = {},
+    savedSsid: String? = null,
+    onReconnect: (String) -> Unit = {},
+    onForgetCamera: () -> Unit = {},
 ) {
     var host by remember { mutableStateOf("192.168.122.1") }
     var connecting by remember { mutableStateOf(false) }
@@ -275,6 +283,24 @@ internal fun ConnectScreen(
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text("Scan the QR code")
+        }
+        if (!savedSsid.isNullOrBlank()) {
+            Button(
+                onClick = {
+                    connecting = true
+                    onReconnect(host)
+                },
+                enabled = !connecting,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text("Reconnect to $savedSsid")
+            }
+            OutlinedButton(
+                onClick = onForgetCamera,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text("Forget this camera")
+            }
         }
         Text(
             nfcHint,

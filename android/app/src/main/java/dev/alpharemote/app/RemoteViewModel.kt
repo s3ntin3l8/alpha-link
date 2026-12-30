@@ -11,6 +11,8 @@ import dev.alpharemote.app.camera.CameraController
 import dev.alpharemote.app.camera.CameraCredentials
 import dev.alpharemote.app.camera.CameraWifi
 import dev.alpharemote.app.camera.CameraWifiJoiner
+import dev.alpharemote.app.camera.SavedCamera
+import dev.alpharemote.app.camera.SavedCameraStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withContext
 class RemoteViewModel(application: Application) : AndroidViewModel(application) {
     private val controller = CameraController(application)
     private val wifi = CameraWifiJoiner(application)
+    private val savedStore = SavedCameraStore(application)
     val status = controller.status.stateIn(viewModelScope, SharingStarted.Eagerly, controller.status.value)
     val frame = controller.frame.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val location = LocationLinkService.status.stateIn(
@@ -31,6 +34,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     val linkMessage = MutableStateFlow<String?>(null)
     val pendingWifi = MutableStateFlow<CameraWifi?>(null)
     val linkError = MutableStateFlow<String?>(null)
+    val savedCamera = MutableStateFlow(savedStore.load())
+    val pendingHost = MutableStateFlow("192.168.122.1")
     private var joining = false
 
     fun connectCamera(host: String) = launch { controller.connectCamera(host) }
@@ -66,6 +71,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         linkError.value = null
+        pendingHost.value = "192.168.122.1"
         pendingWifi.value = credentials
     }
 
@@ -78,6 +84,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                 linkError.value = "The camera NFC tag did not include Wi-Fi details."
             } else {
                 linkError.value = null
+                pendingHost.value = "192.168.122.1"
                 pendingWifi.value = credentials
             }
         }
@@ -94,6 +101,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
             linkError.value = "The camera NFC tag did not include Wi-Fi details."
         } else {
             linkError.value = null
+            pendingHost.value = "192.168.122.1"
             pendingWifi.value = credentials
         }
     }
@@ -128,7 +136,24 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         controller.useNetwork(network)
         linkMessage.value = "Connecting to the camera."
         controller.connectCameraWhenReady(host)
+        if (controller.status.value.connected) {
+            val saved = SavedCamera(credentials.ssid, credentials.password, host, credentials.model)
+            savedStore.save(saved)
+            savedCamera.value = saved
+        }
         linkMessage.value = null
+    }
+
+    fun reconnectSaved(host: String? = null) {
+        val saved = savedCamera.value ?: return
+        if (controller.status.value.connected || joining) return
+        pendingHost.value = host?.ifBlank { null } ?: saved.host
+        pendingWifi.value = saved.wifi()
+    }
+
+    fun forgetSavedCamera() {
+        savedStore.clear()
+        savedCamera.value = null
     }
 
     fun clearPendingWifi() {

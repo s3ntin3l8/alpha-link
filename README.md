@@ -29,7 +29,7 @@ A simulator is included so the screen can be tried without the camera. It is lab
 
 The A7R III does not offer card listing or download on the remote shooting API used by Ctrl w/ Smartphone. `getContentList`, `setCameraFunction`, and the later Camera Remote SDK are not available on this body. Transfer uses the camera's Send to Smartphone service instead, the same UPnP listing Imaging Edge Mobile uses. That path returns JPEG, including a JPEG stand-in when the card file is RAW. It does not download the ARW original. Original, 2M, and VGA choose among the JPEG copies the camera lists. They do not send a size command, because this transfer service does not offer one. Background transfer is not in this version.
 
-The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. Location tagging is in the Android app, because the camera receives that over Bluetooth.
+The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. After a successful join, the app remembers that camera Wi-Fi and can reconnect. The computer remote remembers the last camera address. Location tagging is in the Android app, because the camera receives that over Bluetooth.
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
 
@@ -49,7 +49,7 @@ On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On
 
 ## Android
 
-The phone app lives in `android/`. It is a native Kotlin app with Material 3. On the camera, open MENU, Network, Ctrl w/ Smartphone, Connection. In the app, scan the QR code on the camera, or touch the phone to the N mark. Android asks you to approve the camera Wi-Fi, then the app connects to `192.168.122.1`. You can also join that Wi-Fi yourself and connect. The app binds camera traffic to the camera network so Android does not send the commands out over mobile data. NFC needs the camera in shooting mode, with Ctrl w/ Smartphone on. If Imaging Edge Mobile is installed, a tap may open that app instead; open Alpha Remote first, then touch the N mark.
+The phone app lives in `android/`. It is a native Kotlin app with Material 3. On the camera, open MENU, Network, Ctrl w/ Smartphone, Connection. In the app, scan the QR code on the camera, or touch the phone to the N mark. Android asks you to approve the camera Wi-Fi, then the app connects to `192.168.122.1`. After that join succeeds, Reconnect uses the saved Wi-Fi details. Forget this camera clears them. You can also join that Wi-Fi yourself and connect. The app binds camera traffic to the camera network so Android does not send the commands out over mobile data. NFC needs the camera in shooting mode, with Ctrl w/ Smartphone on. If Imaging Edge Mobile is installed, a tap may open that app instead; open Alpha Remote first, then touch the N mark.
 
 Shutter speed, aperture, ISO, compensation, self-timer, movie quality, and program shift are sliders. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
 

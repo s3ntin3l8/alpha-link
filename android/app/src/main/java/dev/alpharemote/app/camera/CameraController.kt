@@ -34,6 +34,7 @@ class CameraController(private val context: Context) {
     private var transferSession: TransferSession? = null
     private var liveJob: Job? = null
     private var pollJob: Job? = null
+    private var intervalJob: Job? = null
     private val mutations = Mutex()
     private var cameraNetwork: Network? = null
     private var http = OkHttpClient.Builder()
@@ -158,6 +159,8 @@ class CameraController(private val context: Context) {
     }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
+        intervalJob?.cancel()
+        intervalJob = null
         liveJob?.cancel()
         pollJob?.cancel()
         liveJob = null
@@ -303,7 +306,71 @@ class CameraController(private val context: Context) {
         _status.value.copy(focusStatus = "Focused")
     }
 
+    fun startInterval(seconds: Int, count: Int) {
+        val request = try {
+            Interval.parse(seconds, count)
+        } catch (error: Exception) {
+            _status.value = _status.value.copy(error = error.message)
+            return
+        }
+        val current = _status.value
+        if (!current.connected || current.transfer) {
+            _status.value = current.copy(error = "Connect to the camera first.")
+            return
+        }
+        if (current.intervalRunning) {
+            _status.value = current.copy(error = "The interval timer is already running.")
+            return
+        }
+        if (!current.showInterval) {
+            _status.value = current.copy(error = "This camera does not list remote still capture.")
+            return
+        }
+        intervalJob?.cancel()
+        _status.value = current.copy(
+            intervalRunning = true,
+            intervalTaken = 0,
+            intervalRemaining = request.count,
+            intervalWaitSeconds = 0,
+            error = null,
+        )
+        intervalJob = scope.launch {
+            try {
+                repeat(request.count) { index ->
+                    if (!isActive || !_status.value.connected) return@launch
+                    capture()
+                    if (_status.value.error != null) return@launch
+                    _status.value = _status.value.copy(
+                        intervalTaken = index + 1,
+                        intervalRemaining = request.count - index - 1,
+                    )
+                    if (index + 1 >= request.count) return@repeat
+                    for (left in request.seconds downTo 1) {
+                        if (!isActive) return@launch
+                        _status.value = _status.value.copy(intervalWaitSeconds = left)
+                        delay(1000)
+                    }
+                    _status.value = _status.value.copy(intervalWaitSeconds = 0)
+                }
+            } finally {
+                _status.value = _status.value.copy(
+                    intervalRunning = false,
+                    intervalWaitSeconds = 0,
+                )
+            }
+        }
+    }
+
+    fun stopInterval() {
+        intervalJob?.cancel()
+        intervalJob = null
+        _status.value = _status.value.copy(intervalRunning = false, intervalWaitSeconds = 0)
+    }
+
     suspend fun capture() = mutate(showCountdown = true) {
+        if (_status.value.intervalRunning && intervalJob?.isActive != true) {
+            error("Stop the interval timer first.")
+        }
         simulator?.let {
             val jpeg = it.capture()
             _frame.value = jpeg
@@ -409,7 +476,16 @@ class CameraController(private val context: Context) {
             }
             try {
                 val next = withContext(Dispatchers.IO) { block() }
-                _status.value = next.copy(busy = false, countdown = null, error = null)
+                val interval = _status.value
+                _status.value = next.copy(
+                    busy = false,
+                    countdown = null,
+                    error = null,
+                    intervalRunning = interval.intervalRunning,
+                    intervalTaken = interval.intervalTaken,
+                    intervalRemaining = interval.intervalRemaining,
+                    intervalWaitSeconds = interval.intervalWaitSeconds,
+                )
             } catch (error: Exception) {
                 _status.value = _status.value.copy(
                     busy = false,

@@ -89,6 +89,8 @@ class RemoteScreenSnapshotTest {
                     onBulb = {},
                     onBurst = {},
                     onRecording = {},
+                    onStartInterval = { _, _ -> },
+                    onStopInterval = {},
                     onScanLocation = {},
                     onConnectLocation = { _, _ -> },
                     onStopLocation = {},

@@ -55,6 +55,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun touchFocus(x: Float, y: Float) = launch { controller.touchFocus(x, y) }
     fun zoom(direction: String, movement: String) = launch { controller.zoom(direction, movement) }
     fun capture() = launch { controller.capture() }
+    fun startInterval(seconds: Int, count: Int) = controller.startInterval(seconds, count)
+    fun stopInterval() = controller.stopInterval()
     fun setBulb(active: Boolean) = launch { controller.setBulb(active) }
     fun setBurst(active: Boolean) = launch { controller.setBurst(active) }
     fun setRecording(recording: Boolean) = launch { controller.setRecording(recording) }

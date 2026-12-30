@@ -59,6 +59,10 @@ export type CameraStatus = {
   zoomNumberBox: number | null;
   liveview: boolean;
   lastError: string | null;
+  intervalRunning: boolean;
+  intervalTaken: number;
+  intervalRemaining: number;
+  intervalWaitSeconds: number;
   availableApis: string[];
   candidates: {
     shootMode: string[];
@@ -146,6 +150,10 @@ export function emptyStatus(): CameraStatus {
     zoomNumberBox: null,
     liveview: false,
     lastError: null,
+    intervalRunning: false,
+    intervalTaken: 0,
+    intervalRemaining: 0,
+    intervalWaitSeconds: 0,
     availableApis: [],
     candidates: {
       shootMode: ["still", "movie"],

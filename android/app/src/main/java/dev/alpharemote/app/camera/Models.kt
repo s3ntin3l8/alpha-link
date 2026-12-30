@@ -44,6 +44,10 @@ data class CameraStatus(
     val zoomNumberBox: Int? = null,
     val busy: Boolean = false,
     val countdown: Int? = null,
+    val intervalRunning: Boolean = false,
+    val intervalTaken: Int = 0,
+    val intervalRemaining: Int = 0,
+    val intervalWaitSeconds: Int = 0,
     val error: String? = null,
     val availableApis: List<String> = emptyList(),
     val exposureModes: List<String> = emptyList(),
@@ -98,4 +102,7 @@ data class CameraStatus(
             simulator = simulator,
             availableApis = availableApis,
         )
+
+    val showInterval: Boolean
+        get() = Interval.visible(simulator, shootMode, availableApis)
 }

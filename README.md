@@ -25,7 +25,7 @@ A simulator is included so the screen can be tried without the camera. It is lab
 
 ## What this does not replace yet
 
-Imaging Edge Mobile also transfers pictures from the card, joins Wi-Fi from a QR code or NFC, and can keep transferring in the background. Those need radio access the local page does not have. Location tagging is in the Android app, because the camera receives that over Bluetooth.
+Imaging Edge Mobile also transfers pictures from the card and can keep transferring in the background. The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. Location tagging is in the Android app, because the camera receives that over Bluetooth.
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
 
@@ -33,7 +33,7 @@ Some controls from older Sony bodies are often missing on this generation, inclu
 
 ## Android
 
-The phone app lives in `android/`. It is a native Kotlin app with Material 3. Join the camera Wi-Fi, open Alpha Remote, and connect to `192.168.122.1`. The app binds camera traffic to the Wi-Fi network so Android does not send the commands out over mobile data.
+The phone app lives in `android/`. It is a native Kotlin app with Material 3. On the camera, open MENU, Network, Ctrl w/ Smartphone, Connection. In the app, scan the QR code on the camera, or touch the phone to the N mark. Android asks you to approve the camera Wi-Fi, then the app connects to `192.168.122.1`. You can also join that Wi-Fi yourself and connect. The app binds camera traffic to the camera network so Android does not send the commands out over mobile data. NFC needs the camera in shooting mode, with Ctrl w/ Smartphone on. If Imaging Edge Mobile is installed, a tap may open that app instead; open Alpha Remote first, then touch the N mark.
 
 Shutter speed, aperture, ISO, compensation, self-timer, movie quality, and program shift are sliders. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
 

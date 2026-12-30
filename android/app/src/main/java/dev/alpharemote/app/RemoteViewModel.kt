@@ -1,15 +1,26 @@
 package dev.alpharemote.app
 
 import android.app.Application
+import android.nfc.NdefMessage
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.Ndef
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.alpharemote.app.camera.CameraController
+import dev.alpharemote.app.camera.CameraCredentials
+import dev.alpharemote.app.camera.CameraWifi
+import dev.alpharemote.app.camera.CameraWifiJoiner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RemoteViewModel(application: Application) : AndroidViewModel(application) {
     private val controller = CameraController(application)
+    private val wifi = CameraWifiJoiner(application)
     val status = controller.status.stateIn(viewModelScope, SharingStarted.Eagerly, controller.status.value)
     val frame = controller.frame.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val location = LocationLinkService.status.stateIn(
@@ -17,10 +28,19 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         SharingStarted.Eagerly,
         LocationLinkService.status.value,
     )
+    val linkMessage = MutableStateFlow<String?>(null)
+    val pendingWifi = MutableStateFlow<CameraWifi?>(null)
+    val linkError = MutableStateFlow<String?>(null)
+    private var joining = false
 
     fun connectCamera(host: String) = launch { controller.connectCamera(host) }
     fun connectSimulator() = launch { controller.connectSimulator() }
-    fun disconnect() = launch { controller.disconnect() }
+    fun disconnect() = launch {
+        wifi.release()
+        controller.useNetwork(null)
+        controller.disconnect()
+        linkMessage.value = null
+    }
     fun setSetting(key: String, value: String) = launch { controller.setSetting(key, value) }
     fun halfPress(active: Boolean) = launch { controller.halfPress(active) }
     fun touchFocus(x: Float, y: Float) = launch { controller.touchFocus(x, y) }
@@ -32,6 +52,102 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun connectLocationCamera(address: String, pair: Boolean) =
         LocationLinkService.connect(getApplication(), address, pair)
     fun stopLocationLink() = LocationLinkService.stop(getApplication())
+
+    fun offerQr(raw: String) {
+        if (controller.status.value.connected || joining) return
+        val credentials = CameraCredentials.fromQr(raw)
+        if (credentials == null) {
+            linkError.value = "That QR code is not an A7R III connection code."
+            return
+        }
+        linkError.value = null
+        pendingWifi.value = credentials
+    }
+
+    fun offerNfc(tag: Tag) {
+        if (controller.status.value.connected || joining) return
+        viewModelScope.launch {
+            val credentials = withContext(Dispatchers.IO) { readTag(tag) }
+            if (controller.status.value.connected || joining) return@launch
+            if (credentials == null) {
+                linkError.value = "The camera NFC tag did not include Wi-Fi details."
+            } else {
+                linkError.value = null
+                pendingWifi.value = credentials
+            }
+        }
+    }
+
+    fun offerNfcMessages(messages: Array<NdefMessage>) {
+        if (controller.status.value.connected || joining) return
+        val credentials = messages.firstNotNullOfOrNull { message ->
+            message.records.firstNotNullOfOrNull { record ->
+                CameraCredentials.fromNdef(String(record.type, Charsets.US_ASCII), record.payload)
+            }
+        }
+        if (credentials == null) {
+            linkError.value = "The camera NFC tag did not include Wi-Fi details."
+        } else {
+            linkError.value = null
+            pendingWifi.value = credentials
+        }
+    }
+
+    fun joinPendingWifi(host: String) {
+        val credentials = pendingWifi.value ?: return
+        if (joining) return
+        pendingWifi.value = null
+        joining = true
+        viewModelScope.launch {
+            try {
+                joinAndConnect(credentials, host)
+            } finally {
+                joining = false
+            }
+        }
+    }
+
+    private suspend fun joinAndConnect(credentials: CameraWifi, host: String) {
+        linkError.value = null
+        linkMessage.value = "Approve the connection to ${credentials.ssid}."
+        val network = try {
+            wifi.join(credentials)
+        } catch (_: Exception) {
+            null
+        }
+        if (network == null && wifi.currentSsid() != credentials.ssid) {
+            linkMessage.value = null
+            linkError.value = "The phone did not join ${credentials.ssid}."
+            return
+        }
+        controller.useNetwork(network)
+        linkMessage.value = "Connecting to the camera."
+        controller.connectCameraWhenReady(host)
+        linkMessage.value = null
+    }
+
+    fun clearPendingWifi() {
+        pendingWifi.value = null
+    }
+
+    fun reportLinkError(message: String) {
+        linkError.value = message
+    }
+
+    private fun readTag(tag: Tag): CameraWifi? {
+        val ndef = Ndef.get(tag) ?: return null
+        return try {
+            ndef.connect()
+            val message = ndef.ndefMessage ?: return null
+            message.records.firstNotNullOfOrNull { record ->
+                CameraCredentials.fromNdef(String(record.type, Charsets.US_ASCII), record.payload)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { ndef.close() }
+        }
+    }
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch {

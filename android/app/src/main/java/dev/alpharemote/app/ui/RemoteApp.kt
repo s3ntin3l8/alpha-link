@@ -70,7 +70,37 @@ fun RemoteApp(viewModel: RemoteViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val frame by viewModel.frame.collectAsStateWithLifecycle()
     val location by viewModel.location.collectAsStateWithLifecycle()
+    val linkMessage by viewModel.linkMessage.collectAsStateWithLifecycle()
+    val linkError by viewModel.linkError.collectAsStateWithLifecycle()
+    val pendingWifi by viewModel.pendingWifi.collectAsStateWithLifecycle()
     var pendingScan by remember { mutableStateOf(false) }
+    var scanningQr by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val nfcAdapter = remember { android.nfc.NfcAdapter.getDefaultAdapter(context) }
+    val joinPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val blocked = granted.any { (permission, ok) ->
+            !ok && permission != Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+        if (blocked) {
+            viewModel.clearPendingWifi()
+            viewModel.reportLinkError("Nearby Wi-Fi access is needed to join the camera.")
+        } else {
+            viewModel.joinPendingWifi("192.168.122.1")
+        }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanningQr = true
+        else viewModel.reportLinkError("Camera access is needed to scan the QR code.")
+    }
+    androidx.compose.runtime.LaunchedEffect(pendingWifi) {
+        if (pendingWifi == null || status.connected) return@LaunchedEffect
+        scanningQr = false
+        val needed = wifiJoinPermissions().filter {
+            androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (needed.isEmpty()) viewModel.joinPendingWifi("192.168.122.1")
+        else joinPermissions.launch(needed.toTypedArray())
+    }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val blocked = granted.any { (permission, ok) ->
             !ok && permission != Manifest.permission.POST_NOTIFICATIONS
@@ -83,10 +113,25 @@ fun RemoteApp(viewModel: RemoteViewModel) {
         permissions.launch(locationPermissions())
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        if (!status.connected) {
+        if (scanningQr && !status.connected) {
+            QrScanner(
+                onCode = viewModel::offerQr,
+                onCancel = { scanningQr = false },
+            )
+        } else if (!status.connected) {
             ConnectScreen(
                 status = status,
                 location = location,
+                linkMessage = linkMessage,
+                linkError = linkError,
+                nfcHint = nfcHint(nfcAdapter),
+                onScanQr = {
+                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (granted) scanningQr = true else cameraPermission.launch(Manifest.permission.CAMERA)
+                },
                 onConnect = viewModel::connectCamera,
                 onSimulator = viewModel::connectSimulator,
                 onScanLocation = scan,
@@ -114,6 +159,22 @@ fun RemoteApp(viewModel: RemoteViewModel) {
     }
 }
 
+private fun wifiJoinPermissions(): List<String> {
+    return if (Build.VERSION.SDK_INT >= 33) {
+        listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+    } else {
+        listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+}
+
+private fun nfcHint(adapter: android.nfc.NfcAdapter?): String {
+    return when {
+        adapter == null -> "This phone has no NFC. Scan the QR code, or join the camera Wi-Fi and connect."
+        !adapter.isEnabled -> "Turn on NFC, then touch the phone to the camera N mark. The camera should be in shooting mode."
+        else -> "Or touch the phone to the camera N mark. The camera should be in shooting mode, with Ctrl w/ Smartphone on."
+    }
+}
+
 private fun locationPermissions(): Array<String> {
     val permissions = mutableListOf(
         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -138,6 +199,10 @@ internal fun ConnectScreen(
     onScanLocation: () -> Unit,
     onConnectLocation: (String, Boolean) -> Unit,
     onStopLocation: () -> Unit,
+    linkMessage: String? = null,
+    linkError: String? = null,
+    nfcHint: String = "Or touch the phone to the camera N mark. The camera should be in shooting mode, with Ctrl w/ Smartphone on.",
+    onScanQr: () -> Unit = {},
 ) {
     var host by remember { mutableStateOf("192.168.122.1") }
     var connecting by remember { mutableStateOf(false) }
@@ -157,7 +222,24 @@ internal fun ConnectScreen(
         Text("A7R III REMOTE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("Frame and shoot from the phone.", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Join the camera Wi-Fi first. On the body: MENU, Network, Ctrl w/ Smartphone, Connection. Then enter the address shown with the SSID.",
+            "On the body: MENU, Network, Ctrl w/ Smartphone, Connection. Scan the QR code, or touch the phone to the N mark.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = onScanQr,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text("Scan the QR code")
+        }
+        Text(
+            nfcHint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        linkMessage?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
+        linkError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text(
+            "If the phone is already on the camera Wi-Fi, enter the address shown with the SSID.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(

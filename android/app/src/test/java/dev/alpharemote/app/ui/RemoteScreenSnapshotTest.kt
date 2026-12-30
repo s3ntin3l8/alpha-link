@@ -32,6 +32,7 @@ class RemoteScreenSnapshotTest {
                     onScanLocation = {},
                     onConnectLocation = { _, _ -> },
                     onStopLocation = {},
+                    nfcHint = "Or touch the phone to the camera N mark. The camera should be in shooting mode, with Ctrl w/ Smartphone on.",
                 )
             }
         }

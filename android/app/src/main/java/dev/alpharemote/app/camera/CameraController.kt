@@ -33,10 +33,15 @@ class CameraController(private val context: Context) {
     private var liveJob: Job? = null
     private var pollJob: Job? = null
     private val mutations = Mutex()
+    private var cameraNetwork: Network? = null
     private var http = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+
+    fun useNetwork(network: Network?) {
+        cameraNetwork = network
+    }
 
     suspend fun connectSimulator() = withContext(Dispatchers.IO) {
         disconnect()
@@ -55,8 +60,25 @@ class CameraController(private val context: Context) {
         }
     }
 
-    private suspend fun openCamera(host: String) {
+    suspend fun connectCameraWhenReady(host: String) = withContext(Dispatchers.IO) {
+        var last: Exception? = null
+        repeat(15) { attempt ->
+            try {
+                openCamera(host)
+                return@withContext
+            } catch (error: Exception) {
+                last = error
+                if (attempt < 14) delay(1000)
+            }
+        }
         disconnect()
+        _status.value = CameraStatus(error = last?.message ?: "Could not connect.")
+    }
+
+    private suspend fun openCamera(host: String) {
+        val network = cameraNetwork
+        disconnect()
+        cameraNetwork = network
         bindCameraNetwork()
         val found = SonyClient.discover(host, http)
         client = found
@@ -88,6 +110,7 @@ class CameraController(private val context: Context) {
         }
         client = null
         simulator = null
+        cameraNetwork = null
         _frame.value = null
         _status.value = CameraStatus()
         unbindNetwork()
@@ -553,7 +576,7 @@ class CameraController(private val context: Context) {
     private fun bindCameraNetwork() {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
         @Suppress("DEPRECATION")
-        val wifi = manager.allNetworks.firstOrNull { network ->
+        val wifi = cameraNetwork ?: manager.allNetworks.firstOrNull { network ->
             val caps = manager.getNetworkCapabilities(network)
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         } ?: return
@@ -564,6 +587,10 @@ class CameraController(private val context: Context) {
     private fun unbindNetwork() {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
         manager.bindProcessToNetwork(null as Network?)
+        http = OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
     }
 
     private fun jsonStrings(array: JSONArray?): List<String> {

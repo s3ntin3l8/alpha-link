@@ -12,6 +12,7 @@ import {
   transferUrl,
   type TransferSession,
 } from "./transfer";
+import { movieFileFormatsFromResult } from "./movie-format";
 import {
   canSetPostviewImageSize,
   preferredPostviewSize,
@@ -175,6 +176,13 @@ function applyEvent(status: CameraStatus, event: unknown) {
           status.candidates.movieQuality = row.movieQualityCandidates.filter((v) => typeof v === "string");
         }
         break;
+      case "movieFileFormat":
+        if (typeof row.movieFileFormat === "string") status.movieFileFormat = row.movieFileFormat;
+        if (typeof row.currentMovieFileFormat === "string") status.movieFileFormat = row.currentMovieFileFormat;
+        if (Array.isArray(row.candidate)) {
+          status.candidates.movieFileFormat = row.candidate.filter((v) => typeof v === "string");
+        }
+        break;
       case "focusStatus":
         if (typeof row.focusStatus === "string") status.focusStatus = row.focusStatus;
         break;
@@ -319,6 +327,14 @@ async function refreshSettings(client: SonyClient, status: CameraStatus) {
       },
     ],
     [
+      "getAvailableMovieFileFormat",
+      (result) => {
+        const parsed = movieFileFormatsFromResult(result);
+        if (parsed.current) status.movieFileFormat = parsed.current;
+        if (parsed.candidates.length > 0) status.candidates.movieFileFormat = parsed.candidates;
+      },
+    ],
+    [
       "getAvailableMovieQuality",
       (result) => {
         if (Array.isArray(result) && typeof result[0] === "string") status.movieQuality = result[0];
@@ -351,6 +367,17 @@ async function refreshSettings(client: SonyClient, status: CameraStatus) {
       apply(await client.call("camera", method));
     } catch {
       // A7R III firmware exposes different subsets depending on the dial and mode.
+    }
+  }
+
+  if (status.candidates.movieFileFormat.length === 0) {
+    try {
+      const supported = movieFileFormatsFromResult(await client.call("camera", "getSupportedMovieFileFormat"));
+      if (supported.candidates.length > 0) status.candidates.movieFileFormat = supported.candidates;
+      const current = movieFileFormatsFromResult(await client.call("camera", "getMovieFileFormat"));
+      if (current.current) status.movieFileFormat = current.current;
+    } catch {
+      // Leave movie file format hidden when the body does not list it.
     }
   }
 
@@ -628,6 +655,12 @@ export async function setSetting(key: SettingKey, value: string) {
   if (key === "flashMode") await client.call("camera", "setFlashMode", [value]);
   if (key === "driveMode") await client.call("camera", "setContShootingMode", [{ contShootingMode: value }]);
   if (key === "movieQuality") await client.call("camera", "setMovieQuality", [value]);
+  if (key === "movieFileFormat") {
+    if (!s.status.availableApis.includes("setMovieFileFormat")) {
+      throw new Error("This camera does not list movie file format.");
+    }
+    await client.call("camera", "setMovieFileFormat", [{ movieFileFormat: value }]);
+  }
   if (key === "wirelessFlash") await client.call("camera", "setWirelessFlashSetting", [value]);
   if (key === "programShift") await client.call("camera", "setProgramShift", [Number(value)]);
   if (key === "programShift") s.status.programShift = Number(value);

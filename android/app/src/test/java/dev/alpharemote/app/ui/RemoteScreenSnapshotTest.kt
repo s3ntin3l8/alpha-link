@@ -113,6 +113,7 @@ class RemoteScreenSnapshotTest {
         flashMode = "off",
         driveMode = "Single",
         movieQuality = "30p 50M",
+        movieFileFormat = "XAVC S",
         wirelessFlash = "off",
         batteryPercent = 86,
         focusStatus = "Focused",
@@ -126,8 +127,9 @@ class RemoteScreenSnapshotTest {
         flashModes = listOf("off", "auto", "on"),
         driveModes = listOf("Single", "Continuous"),
         movieQualities = listOf("60p 50M", "30p 50M", "24p 50M"),
+        movieFileFormats = listOf("XAVC S 4K", "XAVC S", "MP4"),
         wirelessFlashes = listOf("off", "on"),
-        availableApis = listOf("setTouchAFPosition", "startBulbShooting", "startContShooting"),
+        availableApis = listOf("setTouchAFPosition", "startBulbShooting", "startContShooting", "setMovieFileFormat"),
     )
 
     private fun previewFrame(): ByteArray {

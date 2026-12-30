@@ -26,7 +26,7 @@ class Simulator {
         batteryPercent = 86,
         availableApis = listOf(
             "actTakePicture", "startLiveview", "startMovieRec", "setSelfTimer", "setFlashMode",
-            "setContShootingMode", "setMovieQuality", "setWirelessFlashSetting", "setProgramShift",
+            "setContShootingMode", "setMovieQuality", "setMovieFileFormat", "setWirelessFlashSetting", "setProgramShift",
             "setTouchAFPosition", "startBulbShooting", "startContShooting", "actZoom",
         ),
         zoomPosition = 42,
@@ -41,10 +41,12 @@ class Simulator {
         flashModes = listOf("off", "auto", "on", "slowSync", "rearSync"),
         driveModes = listOf("Single", "Continuous", "Spd Priority Cont.", "Self-timer"),
         movieQualities = listOf("60p 50M", "30p 50M", "24p 50M", "120p 100M"),
+        movieFileFormats = listOf("XAVC S 4K", "XAVC S", "MP4"),
         wirelessFlashes = listOf("off", "on"),
         flashMode = "off",
         driveMode = "Single",
         movieQuality = "30p 50M",
+        movieFileFormat = "XAVC S",
         wirelessFlash = "off",
         programShiftMin = -3,
         programShiftMax = 3,
@@ -148,6 +150,7 @@ class Simulator {
             "flashMode" -> status.copy(flashMode = value)
             "driveMode" -> status.copy(driveMode = value)
             "movieQuality" -> status.copy(movieQuality = value)
+            "movieFileFormat" -> status.copy(movieFileFormat = value)
             "wirelessFlash" -> status.copy(wirelessFlash = value)
             "ev" -> status.copy(ev = value.toInt().coerceIn(status.evMin, status.evMax))
             "programShift" -> status.copy(programShift = value.toInt().coerceIn(status.programShiftMin, status.programShiftMax))

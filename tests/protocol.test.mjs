@@ -15,6 +15,11 @@ import { canSetPostviewImageSize, preferredPostviewSize, remoteStillFileName } f
 import { zoomControlVisible } from "../src/lib/camera/zoom.ts";
 import { movieFileFormatVisible, movieFileFormatsFromResult } from "../src/lib/camera/movie-format.ts";
 import { rememberedCameraHost } from "../src/lib/camera/remember.ts";
+import {
+  colorTemperatureVisible,
+  parseColorTemperatureRange,
+  whiteBalanceFromAvailable,
+} from "../src/lib/camera/white-balance.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -97,6 +102,58 @@ test("a remembered camera host ignores blank values", () => {
   assert.equal(rememberedCameraHost(" 192.168.122.1 "), "192.168.122.1");
   assert.equal(rememberedCameraHost(" "), null);
   assert.equal(rememberedCameraHost(null), null);
+});
+
+test("color temperature appears only when the body lists a Kelvin range", () => {
+  assert.deepEqual(parseColorTemperatureRange([9900, 2500, 100]), { min: 2500, max: 9900, step: 100 });
+  assert.equal(parseColorTemperatureRange([]), null);
+  const parsed = whiteBalanceFromAvailable([
+    { whiteBalanceMode: "Color Temperature", colorTemperature: 5500 },
+    [
+      { whiteBalanceMode: "Auto WB", colorTemperatureRange: [] },
+      { whiteBalanceMode: "Color Temperature", colorTemperatureRange: [9900, 2500, 100] },
+    ],
+  ]);
+  assert.equal(parsed.mode, "Color Temperature");
+  assert.equal(parsed.colorTemperature, 5500);
+  assert.deepEqual(parsed.range, { min: 2500, max: 9900, step: 100 });
+  assert.equal(
+    colorTemperatureVisible({ whiteBalance: "Auto WB", candidates: ["Auto WB"], range: parsed.range }),
+    false,
+  );
+  assert.equal(
+    colorTemperatureVisible({
+      whiteBalance: "Auto WB",
+      candidates: ["Auto WB", "Color Temperature"],
+      range: parsed.range,
+    }),
+    true,
+  );
+  assert.equal(
+    colorTemperatureVisible({
+      whiteBalance: "Auto WB",
+      candidates: ["Auto WB", "Color Temperature"],
+      range: parsed.range,
+      availableApis: ["getAvailableWhiteBalance"],
+    }),
+    false,
+  );
+  assert.equal(
+    colorTemperatureVisible({
+      whiteBalance: "Color Temperature",
+      candidates: ["Color Temperature"],
+      range: parsed.range,
+      availableApis: ["setWhiteBalance"],
+    }),
+    true,
+  );
+  assert.equal(
+    whiteBalanceFromAvailable([
+      { whiteBalanceMode: "Auto WB", colorTemperature: -1 },
+      [{ whiteBalanceMode: "Auto WB", colorTemperatureRange: [] }],
+    ]).colorTemperature,
+    null,
+  );
 });
 
 test("camera hosts must stay on a local network", () => {

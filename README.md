@@ -16,7 +16,7 @@ On a computer that has joined the camera network, the app can:
 - Show live view
 - Half-press to focus, then take a still
 - Start and stop movie recording
-- Change exposure mode, shutter speed, aperture, ISO, white balance, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, movie file format, and program shift when the body offers those controls
+- Change exposure mode, shutter speed, aperture, ISO, white balance, color temperature, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, movie file format, and program shift when the body offers those controls
 - Tap the live view to set a focus point when the camera lists touch AF
 - Zoom in and out when the body lists `actZoom` and a power-zoom lens is reporting its position
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
@@ -51,7 +51,7 @@ On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On
 
 The phone app lives in `android/`. It is a native Kotlin app with Material 3. On the camera, open MENU, Network, Ctrl w/ Smartphone, Connection. In the app, scan the QR code on the camera, or touch the phone to the N mark. Android asks you to approve the camera Wi-Fi, then the app connects to `192.168.122.1`. After that join succeeds, Reconnect uses the saved Wi-Fi details. Forget this camera clears them. You can also join that Wi-Fi yourself and connect. The app binds camera traffic to the camera network so Android does not send the commands out over mobile data. NFC needs the camera in shooting mode, with Ctrl w/ Smartphone on. If Imaging Edge Mobile is installed, a tap may open that app instead; open Alpha Remote first, then touch the N mark.
 
-Shutter speed, aperture, ISO, compensation, self-timer, movie quality, and program shift are sliders. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
+Shutter speed, aperture, ISO, compensation, color temperature, self-timer, movie quality, and program shift are sliders. Color temperature appears only when the camera lists Color Temperature and a Kelvin range. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
 
 Location linkage is separate from the Wi-Fi remote. On the camera, turn Bluetooth Function on, leave Bluetooth Rmt Ctrl off, and turn Loc. Info. Link Set. on. For the first pairing, open Bluetooth Settings, Pairing. In the app, choose Find camera, then Pair, and allow location and nearby-device access. The app keeps sending the phone location while that link is on, including when you are shooting on the camera body. Stop location ends the Bluetooth session.
 

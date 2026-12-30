@@ -27,7 +27,7 @@ class Simulator {
         availableApis = listOf(
             "actTakePicture", "startLiveview", "startMovieRec", "setSelfTimer", "setFlashMode",
             "setContShootingMode", "setMovieQuality", "setMovieFileFormat", "setWirelessFlashSetting", "setProgramShift",
-            "setTouchAFPosition", "startBulbShooting", "startContShooting", "actZoom",
+            "setTouchAFPosition", "startBulbShooting", "startContShooting", "actZoom", "setWhiteBalance",
         ),
         zoomPosition = 42,
         zoomNumberBox = 1,
@@ -35,7 +35,11 @@ class Simulator {
         isos = iso,
         shutters = shutters,
         apertures = listOf("2.8", "4.0", "5.6", "8.0", "11", "16", "22"),
-        whiteBalances = listOf("Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Flash"),
+        whiteBalances = listOf("Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Flash", "Color Temperature"),
+        colorTemperature = 5500,
+        colorTemperatureMin = 2500,
+        colorTemperatureMax = 9900,
+        colorTemperatureStep = 100,
         focusModes = listOf("AF-S", "AF-C", "AF-A", "DMF", "MF"),
         selfTimers = listOf("0", "2", "5", "10"),
         flashModes = listOf("off", "auto", "on", "slowSync", "rearSync"),
@@ -145,6 +149,17 @@ class Simulator {
             "shutter" -> status.copy(shutter = value)
             "aperture" -> status.copy(aperture = value)
             "whiteBalance" -> status.copy(whiteBalance = value)
+            "colorTemperature" -> {
+                val range = status.colorTemperatureRange
+                if (range == null) {
+                    status
+                } else {
+                    status.copy(
+                        whiteBalance = "Color Temperature",
+                        colorTemperature = WhiteBalance.clamp(value.toInt(), range),
+                    )
+                }
+            }
             "focusMode" -> status.copy(focusMode = value)
             "selfTimer" -> status.copy(selfTimer = value.toInt())
             "flashMode" -> status.copy(flashMode = value)

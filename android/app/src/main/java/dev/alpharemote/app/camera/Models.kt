@@ -22,6 +22,10 @@ data class CameraStatus(
     val evMax: Int = 9,
     val evStep: Int = 1,
     val whiteBalance: String = "Auto WB",
+    val colorTemperature: Int? = null,
+    val colorTemperatureMin: Int = 0,
+    val colorTemperatureMax: Int = 0,
+    val colorTemperatureStep: Int = 100,
     val focusMode: String = "AF-S",
     val selfTimer: Int = 0,
     val flashMode: String = "",
@@ -82,4 +86,16 @@ data class CameraStatus(
 
     val showMovieFileFormat: Boolean
         get() = movieFileFormats.isNotEmpty() && (simulator || availableApis.contains("setMovieFileFormat"))
+
+    val colorTemperatureRange: ColorTemperatureRange?
+        get() = WhiteBalance.parseRange(colorTemperatureMax, colorTemperatureMin, colorTemperatureStep)
+
+    val showColorTemperature: Boolean
+        get() = WhiteBalance.visible(
+            whiteBalance = whiteBalance,
+            candidates = whiteBalances,
+            range = colorTemperatureRange,
+            simulator = simulator,
+            availableApis = availableApis,
+        )
 }

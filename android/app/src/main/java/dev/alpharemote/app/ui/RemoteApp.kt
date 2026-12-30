@@ -672,6 +672,15 @@ private fun ControlPane(
             valueLabel = compensationLabel(status.ev),
         ) { onSetting("ev", it.toString()) }
         ChoiceRow("White balance", status.whiteBalance, status.whiteBalances, enabled) { onSetting("whiteBalance", it) }
+        if (status.showColorTemperature) {
+            KelvinSlider(
+                value = status.colorTemperature ?: status.colorTemperatureMin,
+                min = status.colorTemperatureMin,
+                max = status.colorTemperatureMax,
+                step = status.colorTemperatureStep,
+                enabled = enabled,
+            ) { onSetting("colorTemperature", it.toString()) }
+        }
         ChoiceRow("Focus mode", status.focusMode, status.focusModes, enabled) { onSetting("focusMode", it) }
         ChoiceRow("Drive mode", status.driveMode, status.driveModes, enabled) { onSetting("driveMode", it) }
         SteppedSlider("Self-timer", status.selfTimer.toString(), status.selfTimers, enabled) { onSetting("selfTimer", it) }

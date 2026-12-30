@@ -18,6 +18,7 @@ import { emptyStatus } from "@/lib/camera/types";
 import { zoomControlVisible } from "@/lib/camera/zoom";
 import { movieFileFormatVisible } from "@/lib/camera/movie-format";
 import { rememberedCameraHost } from "@/lib/camera/remember";
+import { colorTemperatureVisible } from "@/lib/camera/white-balance";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -96,6 +97,7 @@ export function RemoteConsole() {
   const [selected, setSelected] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const holdQueue = useRef(Promise.resolve());
+  const kelvinHold = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -105,7 +107,7 @@ export function RemoteConsole() {
         if (!response.ok || cancelled) return;
         const next = (await response.json()) as CameraStatus & { cameraConnectAllowed?: boolean };
         if (!cancelled) {
-          setStatus(next);
+          setStatus(kelvinHold.current == null ? next : { ...next, colorTemperature: kelvinHold.current });
           if (typeof next.cameraConnectAllowed === "boolean") {
             setCameraConnectAllowed(next.cameraConnectAllowed);
           }
@@ -597,6 +599,52 @@ export function RemoteConsole() {
             disabled={busy !== null}
             onChange={(value) => void changeSetting("whiteBalance", value)}
           />
+          {colorTemperatureVisible({
+            whiteBalance: status.whiteBalance,
+            candidates: status.candidates.whiteBalance,
+            simulator: status.mode === "simulator",
+            availableApis: status.availableApis,
+            range:
+              status.colorTemperatureMax > status.colorTemperatureMin
+                ? {
+                    min: status.colorTemperatureMin,
+                    max: status.colorTemperatureMax,
+                    step: status.colorTemperatureStep || 100,
+                  }
+                : null,
+          }) ? (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
+                <span>Color temperature</span>
+                <span className="font-mono tracking-normal text-foreground normal-case">
+                  {status.colorTemperature ?? status.colorTemperatureMin}K
+                </span>
+              </div>
+              <Slider
+                min={status.colorTemperatureMin}
+                max={status.colorTemperatureMax}
+                step={status.colorTemperatureStep || 100}
+                value={[status.colorTemperature ?? status.colorTemperatureMin]}
+                disabled={busy !== null}
+                onValueChange={(value) => {
+                  const next = Array.isArray(value) ? value[0] : value;
+                  if (typeof next === "number") {
+                    kelvinHold.current = next;
+                    setStatus((current) => ({ ...current, colorTemperature: next }));
+                  }
+                }}
+                onValueCommitted={(value) => {
+                  const next = Array.isArray(value) ? value[0] : value;
+                  if (typeof next === "number") {
+                    kelvinHold.current = next;
+                    void changeSetting("colorTemperature", String(next)).finally(() => {
+                      kelvinHold.current = null;
+                    });
+                  }
+                }}
+              />
+            </div>
+          ) : null}
           <SettingSelect
             label="Focus mode"
             value={status.focusMode}

@@ -13,6 +13,7 @@ import {
   type TransferSession,
 } from "./transfer";
 import { movieFileFormatsFromResult } from "./movie-format";
+import { clampColorTemperature, whiteBalanceFromAvailable } from "./white-balance";
 import {
   canSetPostviewImageSize,
   preferredPostviewSize,
@@ -145,6 +146,9 @@ function applyEvent(status: CameraStatus, event: unknown) {
         break;
       case "whiteBalance":
         if (typeof row.currentWhiteBalanceMode === "string") status.whiteBalance = row.currentWhiteBalanceMode;
+        if (typeof row.currentColorTemperature === "number") {
+          status.colorTemperature = row.currentColorTemperature > 0 ? row.currentColorTemperature : null;
+        }
         break;
       case "focusMode":
         if (typeof row.currentFocusMode === "string") status.focusMode = row.currentFocusMode;
@@ -276,15 +280,17 @@ async function refreshSettings(client: SonyClient, status: CameraStatus) {
     [
       "getAvailableWhiteBalance",
       (result) => {
-        if (!Array.isArray(result)) return;
-        const current = asRecord(result[0]);
-        if (current && typeof current.whiteBalanceMode === "string") {
-          status.whiteBalance = current.whiteBalanceMode;
-        }
-        if (Array.isArray(result[1])) {
-          status.candidates.whiteBalance = result[1]
-            .map((item) => asRecord(item)?.whiteBalanceMode)
-            .filter((v): v is string => typeof v === "string");
+        const parsed = whiteBalanceFromAvailable(result);
+        if (parsed.mode) status.whiteBalance = parsed.mode;
+        if (parsed.candidates.length > 0) status.candidates.whiteBalance = parsed.candidates;
+        status.colorTemperature = parsed.colorTemperature;
+        if (parsed.range) {
+          status.colorTemperatureMin = parsed.range.min;
+          status.colorTemperatureMax = parsed.range.max;
+          status.colorTemperatureStep = parsed.range.step;
+        } else {
+          status.colorTemperatureMin = 0;
+          status.colorTemperatureMax = 0;
         }
       },
     ],
@@ -650,6 +656,24 @@ export async function setSetting(key: SettingKey, value: string) {
   if (key === "aperture") await client.call("camera", "setFNumber", [value]);
   if (key === "ev") await client.call("camera", "setExposureCompensation", [Number(value)]);
   if (key === "whiteBalance") await client.call("camera", "setWhiteBalance", [value, false, 0]);
+  if (key === "colorTemperature") {
+    if (s.status.availableApis.length > 0 && !s.status.availableApis.includes("setWhiteBalance")) {
+      throw new Error("This camera does not list color temperature.");
+    }
+    const range = {
+      min: s.status.colorTemperatureMin,
+      max: s.status.colorTemperatureMax,
+      step: s.status.colorTemperatureStep || 100,
+    };
+    if (range.max <= range.min) throw new Error("This camera does not list color temperature.");
+    if (!s.status.candidates.whiteBalance.includes("Color Temperature") && s.status.whiteBalance !== "Color Temperature") {
+      throw new Error("This camera does not list color temperature.");
+    }
+    const kelvin = clampColorTemperature(Number(value), range);
+    await client.call("camera", "setWhiteBalance", ["Color Temperature", true, kelvin]);
+    s.status.whiteBalance = "Color Temperature";
+    s.status.colorTemperature = kelvin;
+  }
   if (key === "focusMode") await client.call("camera", "setFocusMode", [value]);
   if (key === "selfTimer") await client.call("camera", "setSelfTimer", [Number(value)]);
   if (key === "flashMode") await client.call("camera", "setFlashMode", [value]);

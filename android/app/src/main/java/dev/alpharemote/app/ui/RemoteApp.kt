@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.alpharemote.app.RemoteViewModel
+import dev.alpharemote.app.camera.CameraPreset
 import dev.alpharemote.app.camera.CameraStatus
 import dev.alpharemote.app.camera.LocationLinkStatus
 
@@ -74,6 +75,7 @@ fun RemoteApp(viewModel: RemoteViewModel) {
     val linkError by viewModel.linkError.collectAsStateWithLifecycle()
     val pendingWifi by viewModel.pendingWifi.collectAsStateWithLifecycle()
     val savedCamera by viewModel.savedCamera.collectAsStateWithLifecycle()
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
     val pendingHost by viewModel.pendingHost.collectAsStateWithLifecycle()
     var pendingScan by remember { mutableStateOf(false) }
     var scanningQr by remember { mutableStateOf(false) }
@@ -178,8 +180,13 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 status = status,
                 frame = frame,
                 location = location,
+                presets = presets,
                 onDisconnect = viewModel::disconnect,
                 onSetting = viewModel::setSetting,
+                onSavePreset = viewModel::savePreset,
+                onApplyPreset = viewModel::applyPreset,
+                onOverwritePreset = viewModel::overwritePreset,
+                onDeletePreset = viewModel::deletePreset,
                 onHalfPress = viewModel::halfPress,
                 onTouchFocus = viewModel::touchFocus,
                 onZoom = viewModel::zoom,
@@ -378,6 +385,11 @@ internal fun RemoteScreen(
     location: LocationLinkStatus,
     onDisconnect: () -> Unit,
     onSetting: (String, String) -> Unit,
+    presets: List<CameraPreset> = emptyList(),
+    onSavePreset: (String) -> Unit = {},
+    onApplyPreset: (CameraPreset) -> Unit = {},
+    onOverwritePreset: (String) -> Unit = {},
+    onDeletePreset: (String) -> Unit = {},
     onHalfPress: (Boolean) -> Unit,
     onTouchFocus: (Float, Float) -> Unit,
     onZoom: (String, String) -> Unit,
@@ -452,13 +464,13 @@ internal fun RemoteScreen(
                         LivePane(status, frame, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
                         ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     }
-                    ControlPane(status, location, onSetting, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
+                    ControlPane(status, location, presets, onSetting, onSavePreset, onApplyPreset, onOverwritePreset, onDeletePreset, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     LivePane(status, frame, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
                     ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
-                    ControlPane(status, location, onSetting, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
+                    ControlPane(status, location, presets, onSetting, onSavePreset, onApplyPreset, onOverwritePreset, onDeletePreset, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -644,7 +656,12 @@ private fun ZoomHold(label: String, direction: String, onZoom: (String, String) 
 private fun ControlPane(
     status: CameraStatus,
     location: LocationLinkStatus,
+    presets: List<CameraPreset>,
     onSetting: (String, String) -> Unit,
+    onSavePreset: (String) -> Unit,
+    onApplyPreset: (CameraPreset) -> Unit,
+    onOverwritePreset: (String) -> Unit,
+    onDeletePreset: (String) -> Unit,
     onStartInterval: (Int, Int) -> Unit,
     onStopInterval: () -> Unit,
     onScanLocation: () -> Unit,
@@ -655,6 +672,7 @@ private fun ControlPane(
     val enabled = !status.busy && !status.intervalRunning
     var intervalSeconds by remember { mutableStateOf("5") }
     var intervalCount by remember { mutableStateOf("4") }
+    var presetName by remember { mutableStateOf("") }
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -667,6 +685,61 @@ private fun ControlPane(
             Readout("ISO", status.iso)
         }
         Spacer(Modifier.height(8.dp))
+        Text("Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Save the listed camera settings under a name such as Photo or Video, then apply the set with one tap. Presets stay on this phone.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = presetName,
+            onValueChange = { presetName = it.take(40) },
+            label = { Text("Name") },
+            placeholder = { Text("Photo or Video") },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            singleLine = true,
+        )
+        Button(
+            onClick = {
+                onSavePreset(presetName)
+                presetName = ""
+            },
+            enabled = enabled,
+            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+        ) { Text("Save current settings") }
+        if (presets.isEmpty()) {
+            Text(
+                "No presets saved yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+            )
+        } else {
+            presets.forEach { preset ->
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(preset.name, style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onApplyPreset(preset) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Apply") }
+                        OutlinedButton(
+                            onClick = { onOverwritePreset(preset.id) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Overwrite") }
+                        OutlinedButton(
+                            onClick = { onDeletePreset(preset.id) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Delete") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (status.showInterval) {
             Text("Interval", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(

@@ -20,6 +20,16 @@ import { movieFileFormatVisible } from "@/lib/camera/movie-format";
 import { rememberedCameraHost } from "@/lib/camera/remember";
 import { colorTemperatureVisible } from "@/lib/camera/white-balance";
 import { intervalVisible } from "@/lib/camera/interval";
+import {
+  capturePresetSettings,
+  deletePreset,
+  normalizePresetName,
+  parseStoredPresets,
+  PRESET_STORE_KEY,
+  serializePresets,
+  upsertPreset,
+  type CameraPreset,
+} from "@/lib/camera/presets";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -99,8 +109,18 @@ export function RemoteConsole() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [intervalSeconds, setIntervalSeconds] = useState("5");
   const [intervalCount, setIntervalCount] = useState("4");
+  const [presets, setPresets] = useState<CameraPreset[]>(() => {
+    if (typeof window === "undefined") return [];
+    return parseStoredPresets(window.localStorage.getItem(PRESET_STORE_KEY));
+  });
+  const [presetName, setPresetName] = useState("");
   const holdQueue = useRef(Promise.resolve());
   const kelvinHold = useRef<number | null>(null);
+
+  function storePresets(next: CameraPreset[]) {
+    setPresets(next);
+    window.localStorage.setItem(PRESET_STORE_KEY, serializePresets(next));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -622,6 +642,101 @@ export function RemoteConsole() {
         </section>
 
         <aside className="grid content-start gap-4 border-t border-border p-4 lg:border-t-0 lg:border-l">
+          <div className="grid gap-3 rounded-xl border border-border bg-card p-3">
+            <div className="grid gap-1">
+              <h2 className="text-sm tracking-[0.14em] text-muted-foreground uppercase">Presets</h2>
+              <span className="text-xs text-subtle">
+                Save the listed camera settings under a name such as Photo or Video, then apply the set with one click.
+                Presets stay on this device.
+              </span>
+            </div>
+            <label className="grid gap-1.5">
+              <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Name</span>
+              <Input
+                value={presetName}
+                onChange={(event) => setPresetName(event.target.value)}
+                placeholder="Photo or Video"
+                disabled={busy !== null}
+                className="h-9 border-border bg-background text-foreground"
+              />
+            </label>
+            <Button
+              className="h-9"
+              disabled={busy !== null}
+              onClick={() => {
+                try {
+                  const name = normalizePresetName(presetName);
+                  const next = upsertPreset(presets, {
+                    name,
+                    settings: capturePresetSettings(status),
+                  });
+                  storePresets(next);
+                  setPresetName("");
+                  setError(null);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not save that preset.");
+                }
+              }}
+            >
+              Save current settings
+            </Button>
+            {presets.length === 0 ? (
+              <p className="text-xs text-subtle">No presets saved yet.</p>
+            ) : (
+              <div className="grid gap-2">
+                {presets.map((preset) => (
+                  <div key={preset.id} className="grid gap-2 rounded-lg border border-border p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{preset.name}</span>
+                      <span className="text-[11px] text-subtle">{Object.keys(preset.settings).length} settings</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button
+                        className="h-8"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          void run("preset", () =>
+                            post("/api/preset", { name: preset.name, settings: preset.settings }),
+                          )
+                        }
+                      >
+                        Apply
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-8 border-border bg-transparent text-foreground hover:bg-muted"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          try {
+                            storePresets(
+                              upsertPreset(presets, {
+                                id: preset.id,
+                                name: preset.name,
+                                settings: capturePresetSettings(status),
+                              }),
+                            );
+                            setError(null);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Could not overwrite that preset.");
+                          }
+                        }}
+                      >
+                        Overwrite
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-8 border-border bg-transparent text-foreground hover:bg-muted"
+                        disabled={busy !== null}
+                        onClick={() => storePresets(deletePreset(presets, preset.id))}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <SettingSelect
             label="Exposure mode"
             value={status.exposureMode}

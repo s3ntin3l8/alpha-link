@@ -22,9 +22,12 @@ On a computer that has joined the camera network, the app can:
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
 - Save the postview JPEG from each single remote still to this computer, and keep that preview in the session strip
 - Run an interval timer that repeats the remote shutter while Ctrl w/ Smartphone stays open
+- Save the listed camera settings as a named preset, such as Photo or Video, apply that set with one click, overwrite it, or delete it
 - Copy pictures from the card when the camera is in Send to Smartphone
 
-A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing.
+A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing. Presets can be saved and applied on the simulator.
+
+Presets keep the settings the connected camera currently lists and that this app can set, including exposure, focus, white balance, drive, movie format, and the other listed setters. A setting the camera does not list, or that is read-only, is left out. Applying a preset sets each saved value the camera still accepts. If a value is rejected or no longer listed, the rest still apply and the screen shows what did not apply. Presets stay on this device.
 
 ## What this does not replace yet
 
@@ -64,7 +67,7 @@ Run the unit tests, check the screen snapshots, and build the debug APK:
 bash android/scripts/test-and-apk.sh
 ```
 
-The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing.
+The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing. Save a Photo or Video preset on the simulator and apply it with one click.
 
 The installable debug APK for this release is `releases/alpha-remote-v0.1.0.apk`.
 

@@ -93,10 +93,14 @@ fun RemoteApp(viewModel: RemoteViewModel) {
         else viewModel.reportLinkError("Camera access is needed to scan the QR code.")
     }
     var pendingDownload by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
+    var pendingCapture by remember { mutableStateOf(false) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = pendingDownload
+        val capture = pendingCapture
         pendingDownload = null
+        pendingCapture = false
         if (granted && pending != null) viewModel.downloadCardItems(pending.first, pending.second)
+        else if (granted && capture) viewModel.capture()
         else if (!granted) viewModel.reportError("Storage access is needed to save pictures on this Android version.")
     }
     val downloadCardItems = { ids: List<String>, size: String ->
@@ -173,7 +177,19 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 onSetting = viewModel::setSetting,
                 onHalfPress = viewModel::halfPress,
                 onTouchFocus = viewModel::touchFocus,
-                onCapture = viewModel::capture,
+                onCapture = {
+                    if (android.os.Build.VERSION.SDK_INT <= 28 &&
+                        androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pendingCapture = true
+                        storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        viewModel.capture()
+                    }
+                },
                 onBulb = viewModel::setBulb,
                 onBurst = viewModel::setBurst,
                 onRecording = viewModel::setRecording,
@@ -382,6 +398,14 @@ internal fun RemoteScreen(
                         it,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                         color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                status.savedStill?.let {
+                    Text(
+                        "Saved $it to Pictures/Alpha Remote.",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

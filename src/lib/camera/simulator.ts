@@ -1,4 +1,5 @@
 import { encode } from "jpeg-js";
+import { remoteStillFileName } from "./stills";
 import { emptyStatus, type CameraStatus, type SettingKey } from "./types";
 
 const WIDTH = 640;
@@ -255,6 +256,7 @@ export function createSimulator() {
         id,
         takenAt: id,
         kind: "still" as const,
+        savedName: remoteStillFileName(id),
       }));
       return state.status;
     },
@@ -326,6 +328,7 @@ export function createSimulator() {
         if (oldest) state.captures.delete(oldest);
       }
       state.status.cameraStatus = "IDLE";
+      state.status.savedStill = remoteStillFileName(id);
       state.status.batteryPercent = Math.max(1, (state.status.batteryPercent ?? 86) - 1);
       return id;
     },

@@ -28,6 +28,15 @@ async function post(path: string, body?: unknown) {
   return payload;
 }
 
+function downloadStill(id: string, name: string) {
+  const link = document.createElement("a");
+  link.href = `/api/captures/${encodeURIComponent(id)}?download=1`;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 function SettingSelect({
   label,
   value,
@@ -409,7 +418,12 @@ export function RemoteConsole() {
                       }
                     }, 200);
                   }
-                  void run("capture", () => post("/api/capture")).finally(() => setCountdown(null));
+                  void run("capture", async () => {
+                    const next = await post("/api/capture");
+                    const latestShot = next.captures[0];
+                    if (latestShot) downloadStill(latestShot.id, latestShot.savedName);
+                    return next;
+                  }).finally(() => setCountdown(null));
                 }}
               >
                 {countdown !== null ? countdown : busy === "capture" ? "…" : status.selfTimer > 0 ? `${status.selfTimer}s` : "Shoot"}
@@ -458,14 +472,30 @@ export function RemoteConsole() {
                     alt="Selected capture"
                     className="max-h-80 w-full object-contain bg-black"
                   />
+                  <div className="flex justify-end border-t border-border p-2">
+                    <Button
+                      variant="outline"
+                      className="border-border bg-card text-foreground"
+                      onClick={() => {
+                        const capture = status.captures.find((item) => item.id === selected);
+                        if (capture) downloadStill(capture.id, capture.savedName);
+                      }}
+                    >
+                      Download this still
+                    </Button>
+                  </div>
                 </div>
               ) : null}
             </div>
           ) : (
             <p className="border-t border-border px-4 py-4 text-sm text-subtle">
-              Pictures you take in this session show up here. The full file stays on the camera card.
+              A single remote still is saved here and downloaded when the camera returns its postview.
+              The card file stays on the camera.
             </p>
           )}
+          {status.savedStill ? (
+            <p className="px-4 pb-4 text-sm text-muted-foreground">Saved {status.savedStill}.</p>
+          ) : null}
         </section>
 
         <aside className="grid content-start gap-4 border-t border-border p-4 lg:border-t-0 lg:border-l">

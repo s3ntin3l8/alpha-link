@@ -6,6 +6,7 @@ export type CaptureSummary = {
   id: string;
   takenAt: string;
   kind: "still" | "movie-frame";
+  savedName: string;
 };
 
 export type CardSummary = {
@@ -67,6 +68,7 @@ export type CameraStatus = {
     wirelessFlash: string[];
   };
   captures: CaptureSummary[];
+  savedStill: string | null;
   cardItems: CardSummary[];
   transferRoot: string | null;
   transferNote: string | null;
@@ -143,6 +145,7 @@ export function emptyStatus(): CameraStatus {
       wirelessFlash: [],
     },
     captures: [],
+    savedStill: null,
     cardItems: [],
     transferRoot: null,
     transferNote: null,

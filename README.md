@@ -49,6 +49,8 @@ bash android/scripts/test-and-apk.sh
 
 The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator button works without the camera.
 
+The installable debug APK for this release is `releases/alpha-remote-v0.1.0.apk`.
+
 To build the APK without the tests:
 
 ```bash

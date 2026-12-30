@@ -238,6 +238,18 @@ class CameraController(private val context: Context) {
             "aperture" -> camera.call("setFNumber", JSONArray().put(value))
             "ev" -> camera.call("setExposureCompensation", JSONArray().put(value.toInt()))
             "whiteBalance" -> camera.call("setWhiteBalance", JSONArray().put(value).put(false).put(0))
+            "colorTemperature" -> {
+                val range = _status.value.colorTemperatureRange
+                    ?: error("This camera does not list color temperature.")
+                if (!_status.value.showColorTemperature) {
+                    error("This camera does not list color temperature.")
+                }
+                val kelvin = WhiteBalance.clamp(value.toInt(), range)
+                camera.call(
+                    "setWhiteBalance",
+                    JSONArray().put("Color Temperature").put(true).put(kelvin),
+                )
+            }
             "focusMode" -> camera.call("setFocusMode", JSONArray().put(value))
             "selfTimer" -> camera.call("setSelfTimer", JSONArray().put(value.toInt()))
             "flashMode" -> camera.call("setFlashMode", JSONArray().put(value))
@@ -534,18 +546,36 @@ class CameraController(private val context: Context) {
     private fun readWhiteBalance(camera: SonyClient, status: CameraStatus): CameraStatus {
         return try {
             val result = camera.call("getAvailableWhiteBalance") as? JSONArray ?: return status
-            val current = result.optJSONObject(0)?.optString("whiteBalanceMode").orEmpty()
+            val currentObject = result.optJSONObject(0)
+            val current = currentObject?.optString("whiteBalanceMode").orEmpty()
+            val kelvin = WhiteBalance.kelvinOrNull(currentObject?.optInt("colorTemperature", -1) ?: -1)
             val options = mutableListOf<String>()
+            var range: ColorTemperatureRange? = null
             val array = result.optJSONArray(1)
             if (array != null) {
                 for (i in 0 until array.length()) {
-                    val mode = array.optJSONObject(i)?.optString("whiteBalanceMode").orEmpty()
+                    val row = array.optJSONObject(i) ?: continue
+                    val mode = row.optString("whiteBalanceMode")
                     if (mode.isNotBlank()) options += mode
+                    if (mode == "Color Temperature") {
+                        val temperatures = row.optJSONArray("colorTemperatureRange")
+                        if (temperatures != null && temperatures.length() >= 3) {
+                            range = WhiteBalance.parseRange(
+                                temperatures.optInt(0),
+                                temperatures.optInt(1),
+                                temperatures.optInt(2),
+                            )
+                        }
+                    }
                 }
             }
             status.copy(
                 whiteBalance = current.ifBlank { status.whiteBalance },
                 whiteBalances = options.ifEmpty { status.whiteBalances },
+                colorTemperature = kelvin ?: status.colorTemperature,
+                colorTemperatureMin = range?.min ?: 0,
+                colorTemperatureMax = range?.max ?: 0,
+                colorTemperatureStep = range?.step ?: status.colorTemperatureStep,
             )
         } catch (_: Exception) {
             status
@@ -676,6 +706,8 @@ class CameraController(private val context: Context) {
                 )
                 "whiteBalance" -> next = next.copy(
                     whiteBalance = row.optString("currentWhiteBalanceMode", next.whiteBalance),
+                    colorTemperature = WhiteBalance.kelvinOrNull(row.optInt("currentColorTemperature", -1))
+                        ?: next.colorTemperature,
                 )
                 "focusMode" -> next = next.copy(
                     focusMode = row.optString("currentFocusMode", next.focusMode),

@@ -36,6 +36,10 @@ export type CameraStatus = {
   evMax: number;
   evStep: number;
   whiteBalance: string;
+  colorTemperature: number | null;
+  colorTemperatureMin: number;
+  colorTemperatureMax: number;
+  colorTemperatureStep: number;
   focusMode: string;
   selfTimer: number;
   flashMode: string;
@@ -86,6 +90,7 @@ export const SETTING_KEYS = [
   "aperture",
   "ev",
   "whiteBalance",
+  "colorTemperature",
   "focusMode",
   "selfTimer",
   "flashMode",
@@ -118,6 +123,10 @@ export function emptyStatus(): CameraStatus {
     evMax: 9,
     evStep: 1,
     whiteBalance: "Auto WB",
+    colorTemperature: null,
+    colorTemperatureMin: 0,
+    colorTemperatureMax: 0,
+    colorTemperatureStep: 100,
     focusMode: "AF-S",
     selfTimer: 0,
     flashMode: "",

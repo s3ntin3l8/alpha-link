@@ -114,6 +114,48 @@ fun IntSlider(
 }
 
 @Composable
+fun KelvinSlider(
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    enabled: Boolean,
+    onCommit: (Int) -> Unit,
+) {
+    if (max <= min) return
+    val safeStep = step.coerceAtLeast(1)
+    var draft by remember(value, min, max, safeStep) { mutableFloatStateOf(value.toFloat()) }
+    var touched by remember(value, min, max, safeStep) { mutableStateOf(false) }
+    val shown = ((draft.roundToInt() - min + safeStep / 2) / safeStep * safeStep + min).coerceIn(min, max)
+    LaunchedEffect(shown, touched, enabled) {
+        if (!touched || !enabled || shown == value) return@LaunchedEffect
+        delay(160)
+        if (shown != value) onCommit(shown)
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Color temperature", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${shown}K", fontFamily = PlexMono, style = MaterialTheme.typography.titleMedium)
+        }
+        Slider(
+            value = draft.coerceIn(min.toFloat(), max.toFloat()),
+            onValueChange = {
+                touched = true
+                draft = it
+            },
+            onValueChangeFinished = {
+                touched = false
+                val next = ((draft.roundToInt() - min + safeStep / 2) / safeStep * safeStep + min).coerceIn(min, max)
+                if (next != value) onCommit(next)
+            },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = ((max - min) / safeStep - 1).coerceAtLeast(0),
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
 fun ChoiceRow(
     label: String,
     value: String,

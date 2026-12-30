@@ -9,7 +9,7 @@ const ISO = ["AUTO", "100", "200", "400", "800", "1600", "3200", "6400", "12800"
 const SHUTTER = ["BULB", '30"', '15"', '8"', '4"', '2"', '1"', "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000", "1/8000"];
 const APERTURE = ["2.8", "4.0", "5.6", "8.0", "11", "16", "22"];
 const EXPOSURE = ["Program Auto", "Aperture", "Shutter", "Manual"];
-const WB = ["Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluor.: Day White", "Flash"];
+const WB = ["Auto WB", "Daylight", "Shade", "Cloudy", "Incandescent", "Fluor.: Day White", "Flash", "Color Temperature"];
 const FOCUS = ["AF-S", "AF-C", "AF-A", "DMF", "MF"];
 
 const FONT: Record<string, number[]> = {
@@ -219,6 +219,10 @@ export function createSimulator() {
   status.movieQuality = "30p 50M";
   status.movieFileFormat = "XAVC S";
   status.wirelessFlash = "off";
+  status.colorTemperature = 5500;
+  status.colorTemperatureMin = 2500;
+  status.colorTemperatureMax = 9900;
+  status.colorTemperatureStep = 100;
   status.programShift = 0;
   status.programShiftMin = -3;
   status.programShiftMax = 3;
@@ -227,6 +231,7 @@ export function createSimulator() {
     "startLiveview",
     "startMovieRec",
     "setIsoSpeedRate",
+    "setWhiteBalance",
     "setSelfTimer",
     "setFlashMode",
     "setContShootingMode",
@@ -300,6 +305,16 @@ export function createSimulator() {
       if (key === "shutter") current.shutter = value;
       if (key === "aperture") current.aperture = value;
       if (key === "whiteBalance") current.whiteBalance = value;
+      if (key === "colorTemperature") {
+        const kelvin = Number(value);
+        if (!Number.isFinite(kelvin)) throw new Error("Color temperature must be a number.");
+        current.whiteBalance = "Color Temperature";
+        current.colorTemperature = Math.max(
+          current.colorTemperatureMin,
+          Math.min(current.colorTemperatureMax, Math.round(kelvin / current.colorTemperatureStep) * current.colorTemperatureStep),
+        );
+        return;
+      }
       if (key === "focusMode") current.focusMode = value;
       if (key === "flashMode") current.flashMode = value;
       if (key === "driveMode") current.driveMode = value;

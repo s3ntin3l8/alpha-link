@@ -34,7 +34,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private var joining = false
 
     fun connectCamera(host: String) = launch { controller.connectCamera(host) }
+    fun connectTransfer(host: String) = launch { controller.connectTransfer(host) }
     fun connectSimulator() = launch { controller.connectSimulator() }
+    fun connectTransferSimulator() = launch { controller.connectTransferSimulator() }
+    fun refreshCard() = launch { controller.refreshCard() }
+    fun downloadCardItems(ids: List<String>, size: String = "original") = launch { controller.downloadCardItems(ids, size) }
     fun disconnect() = launch {
         wifi.release()
         controller.useNetwork(null)
@@ -131,6 +135,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reportLinkError(message: String) {
+        linkError.value = message
+    }
+
+    fun reportError(message: String) {
+        controller.reportError(message)
         linkError.value = message
     }
 

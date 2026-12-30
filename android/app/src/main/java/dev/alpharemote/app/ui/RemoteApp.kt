@@ -92,6 +92,23 @@ fun RemoteApp(viewModel: RemoteViewModel) {
         if (granted) scanningQr = true
         else viewModel.reportLinkError("Camera access is needed to scan the QR code.")
     }
+    var pendingDownload by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (granted && pending != null) viewModel.downloadCardItems(pending.first, pending.second)
+        else if (!granted) viewModel.reportError("Storage access is needed to save pictures on this Android version.")
+    }
+    val downloadCardItems = { ids: List<String>, size: String ->
+        if (ids.isNotEmpty()) {
+            if (android.os.Build.VERSION.SDK_INT <= 28) {
+                pendingDownload = ids to size
+                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                viewModel.downloadCardItems(ids, size)
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(pendingWifi) {
         if (pendingWifi == null || status.connected) return@LaunchedEffect
         scanningQr = false
@@ -133,10 +150,19 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                     if (granted) scanningQr = true else cameraPermission.launch(Manifest.permission.CAMERA)
                 },
                 onConnect = viewModel::connectCamera,
+                onTransfer = viewModel::connectTransfer,
                 onSimulator = viewModel::connectSimulator,
+                onTransferSimulator = viewModel::connectTransferSimulator,
                 onScanLocation = scan,
                 onConnectLocation = viewModel::connectLocationCamera,
                 onStopLocation = viewModel::stopLocationLink,
+            )
+        } else if (status.transfer) {
+            TransferScreen(
+                status = status,
+                onDisconnect = viewModel::disconnect,
+                onRefresh = viewModel::refreshCard,
+                onDownload = downloadCardItems,
             )
         } else {
             RemoteScreen(
@@ -195,7 +221,9 @@ internal fun ConnectScreen(
     status: CameraStatus,
     location: LocationLinkStatus,
     onConnect: (String) -> Unit,
+    onTransfer: (String) -> Unit = {},
     onSimulator: () -> Unit,
+    onTransferSimulator: () -> Unit = {},
     onScanLocation: () -> Unit,
     onConnectLocation: (String, Boolean) -> Unit,
     onStopLocation: () -> Unit,
@@ -222,7 +250,7 @@ internal fun ConnectScreen(
         Text("A7R III REMOTE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("Frame and shoot from the phone.", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "On the body: MENU, Network, Ctrl w/ Smartphone, Connection. Scan the QR code, or touch the phone to the N mark.",
+            "On the body: MENU, Network, Ctrl w/ Smartphone, Connection. Scan the QR code, or touch the phone to the N mark. Picture transfer is a separate camera mode: MENU, Network, Send to Smartphone.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(
@@ -262,13 +290,29 @@ internal fun ConnectScreen(
             else Text("Connect to camera")
         }
         OutlinedButton(
+            onClick = {
+                connecting = true
+                onTransfer(host)
+            },
+            enabled = !connecting,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text("Transfer pictures from the card")
+        }
+        OutlinedButton(
             onClick = onSimulator,
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text("Open the simulator")
         }
+        OutlinedButton(
+            onClick = onTransferSimulator,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text("Open the transfer simulator")
+        }
         Text(
-            "The simulator is labeled on the live view and does not fire a real shutter.",
+            "The simulators are labeled and do not talk to the camera. Card transfer needs Send to Smartphone, not Ctrl w/ Smartphone.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

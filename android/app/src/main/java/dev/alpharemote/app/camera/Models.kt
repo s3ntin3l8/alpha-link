@@ -8,6 +8,7 @@ data class CaptureShot(
 data class CameraStatus(
     val connected: Boolean = false,
     val simulator: Boolean = false,
+    val transfer: Boolean = false,
     val model: String = "",
     val host: String = "",
     val cameraStatus: String = "NotReady",
@@ -50,6 +51,8 @@ data class CameraStatus(
     val movieQualities: List<String> = emptyList(),
     val wirelessFlashes: List<String> = emptyList(),
     val captures: List<CaptureShot> = emptyList(),
+    val cardItems: List<CardItem> = emptyList(),
+    val transferNote: String? = null,
 ) {
     val bulbReady: Boolean
         get() = shutter.equals("BULB", ignoreCase = true) &&

@@ -1,6 +1,17 @@
 import { takeLiveviewPackets } from "./liveview";
 import { discoverCamera, SonyCameraError, type SonyClient } from "./sony";
-import { createSimulator, type Simulator } from "./simulator";
+import { createSimulator, createTransferSimulator, type Simulator, type TransferSimulator } from "./simulator";
+import type { TransferSize } from "./didl";
+import {
+  endPush,
+  fetchTransferFile,
+  openTransfer,
+  publicCardItems,
+  refreshTransfer,
+  TRANSFER_NOTE,
+  transferUrl,
+  type TransferSession,
+} from "./transfer";
 import {
   emptyStatus,
   type CameraStatus,
@@ -14,6 +25,8 @@ type Session = {
   mode: ConnectionMode | null;
   client: SonyClient | null;
   simulator: Simulator | null;
+  transfer: TransferSession | null;
+  transferSimulator: TransferSimulator | null;
   status: CameraStatus;
   captures: CaptureBlob[];
   latestFrame: Buffer | null;
@@ -32,6 +45,8 @@ function session(): Session {
       mode: null,
       client: null,
       simulator: null,
+      transfer: null,
+      transferSimulator: null,
       status: emptyStatus(),
       captures: [],
       latestFrame: null,
@@ -386,9 +401,19 @@ function rememberCapture(jpeg: Buffer) {
 
 function publicStatus(): CameraStatus {
   const s = session();
+  if (s.transferSimulator) {
+    return s.transferSimulator.status();
+  }
   if (s.simulator) {
     const status = s.simulator.status();
     return { ...status, captures: status.captures };
+  }
+  if (s.transfer) {
+    return {
+      ...s.status,
+      cardItems: publicCardItems(s.transfer.items),
+      captures: [],
+    };
   }
   return {
     ...s.status,
@@ -460,6 +485,7 @@ export async function connectCamera(host: string) {
     const status = emptyStatus();
     status.connected = true;
     status.mode = "camera";
+    status.role = "shooting";
     status.host = client.host;
     status.endpoint = client.endpoint;
     status.model = "ILCE-7RM3";
@@ -525,9 +551,14 @@ export async function disconnect() {
       // Leaving remote mode is best-effort.
     }
   }
+  if (s.transfer) {
+    await endPush(s.transfer);
+  }
   s.mode = null;
   s.client = null;
   s.simulator = null;
+  s.transfer = null;
+  s.transferSimulator = null;
   s.captures = [];
   s.latestFrame = null;
   s.status = emptyStatus();
@@ -715,6 +746,77 @@ export async function touchFocus(x: number, y: number) {
   await s.client.call("camera", "setTouchAFPosition", [px, py], "1.0", 15000);
   s.status.focusStatus = "Focused";
   return publicStatus();
+}
+
+export async function connectTransferSimulator() {
+  await disconnect();
+  const s = session();
+  s.mode = "simulator";
+  s.transferSimulator = createTransferSimulator();
+  s.status = s.transferSimulator.status();
+  return publicStatus();
+}
+
+export async function connectTransfer(host: string) {
+  if (!cameraConnectAllowed()) {
+    throw new Error(
+      "Picture transfer only works when this app is running on a computer joined to the A7R III Wi-Fi. Use the transfer simulator here, or start the app locally.",
+    );
+  }
+  const s = session();
+  if (s.connecting) throw new Error("A connection is already in progress.");
+  s.connecting = true;
+  try {
+    await disconnect();
+    const transfer = await openTransfer(host);
+    const status = emptyStatus();
+    status.connected = true;
+    status.mode = "camera";
+    status.role = "transfer";
+    status.host = transfer.host;
+    status.endpoint = transfer.contentUrl;
+    status.model = "ILCE-7RM3";
+    status.cameraStatus = "Transfer";
+    status.liveview = false;
+    status.transferRoot = transfer.root;
+    status.transferNote = TRANSFER_NOTE;
+    status.cardItems = publicCardItems(transfer.items);
+    s.mode = "camera";
+    s.transfer = transfer;
+    s.status = status;
+    return publicStatus();
+  } finally {
+    s.connecting = false;
+  }
+}
+
+export async function reloadCard() {
+  const s = session();
+  if (s.transferSimulator) return publicStatus();
+  if (!s.transfer) throw new Error("Connect to picture transfer first.");
+  await refreshTransfer(s.transfer);
+  s.status.cardItems = publicCardItems(s.transfer.items);
+  return publicStatus();
+}
+
+export async function getCardFile(id: string, size: "thumb" | TransferSize) {
+  const s = session();
+  if (s.transferSimulator) {
+    const file = s.transferSimulator.getFile(id, size);
+    if (!file) return null;
+    return file;
+  }
+  if (!s.transfer) return null;
+  const item = s.transfer.items.find((entry) => entry.id === id);
+  if (!item) return null;
+  const url = size === "thumb" ? item.thumbnailUrl || item.originalUrl : transferUrl(item, size);
+  if (!url) {
+    const label = size === "2m" ? "2M" : size === "vga" ? "VGA" : "Original";
+    throw new Error(`The camera did not list a ${label} copy of ${item.savedName}. This transfer service cannot ask the camera to make that size.`);
+  }
+  const file = await fetchTransferFile(s.transfer, url);
+  if (size !== "thumb") s.transfer.saved += 1;
+  return { ...file, name: item.savedName };
 }
 
 export function getCapture(id: string): Buffer | null {

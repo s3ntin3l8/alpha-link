@@ -49,6 +49,41 @@ class Simulator {
     )
         private set
 
+    private val card = listOf(
+        "DSC00041.JPG",
+        "DSC00042.JPG",
+        "DSC00043.ARW",
+        "DSC00044.JPG",
+        "DSC00045.JPG",
+        "C0006.MP4",
+    ).mapIndexed { index, title ->
+        CardItem(
+            id = "sim-${index + 1}",
+            title = title,
+            takenAt = "2024-06-12T09:0${index}:00",
+            kind = if (title.endsWith(".MP4")) "movie" else "still",
+            savedName = title.replace(".ARW", ".JPG"),
+            thumbnailUrl = null,
+            originalUrl = "simulator://$title",
+            thumbnail = null,
+            twoMegUrl = "simulator://$title?size=2m",
+            vgaUrl = "simulator://$title?size=vga",
+        )
+    }
+
+    fun cardItems(): List<CardItem> = card.map { item ->
+        item.copy(thumbnail = item.thumbnail ?: frame(captured = true))
+    }
+
+    fun transferSnapshot(): CameraStatus {
+        return status.copy(
+            transfer = true,
+            cameraStatus = "Transfer",
+            cardItems = cardItems(),
+            transferNote = "Simulator card. Original, 2M, and VGA here are generated files of different sizes. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
+        )
+    }
+
     fun snapshot(): CameraStatus {
         if (status.recording) {
             val seconds = (((System.currentTimeMillis() - startedAt) / 1000) % 3600).toInt()
@@ -60,9 +95,7 @@ class Simulator {
         return status.copy(captures = captures.toList())
     }
 
-    fun frame(captured: Boolean = false): ByteArray {
-        val width = 640
-        val height = 360
+    fun frame(captured: Boolean = false, width: Int = 640, height: Int = 360): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -14,6 +14,7 @@ import { fetchTransferFile, openTransfer } from "../src/lib/camera/transfer.ts";
 import { canSetPostviewImageSize, preferredPostviewSize, remoteStillFileName } from "../src/lib/camera/stills.ts";
 import { zoomControlVisible } from "../src/lib/camera/zoom.ts";
 import { movieFileFormatVisible, movieFileFormatsFromResult } from "../src/lib/camera/movie-format.ts";
+import { rememberedCameraHost } from "../src/lib/camera/remember.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -90,6 +91,12 @@ test("movie file format stays hidden unless the body lists the setter", () => {
     movieFileFormatVisible({ simulator: true, availableApis: [], candidates: ["XAVC S"] }),
     true,
   );
+});
+
+test("a remembered camera host ignores blank values", () => {
+  assert.equal(rememberedCameraHost(" 192.168.122.1 "), "192.168.122.1");
+  assert.equal(rememberedCameraHost(" "), null);
+  assert.equal(rememberedCameraHost(null), null);
 });
 
 test("camera hosts must stay on a local network", () => {

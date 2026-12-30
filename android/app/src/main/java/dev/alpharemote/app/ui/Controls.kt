@@ -20,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import dev.alpharemote.app.ui.theme.PlexMono
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -47,7 +47,7 @@ fun SteppedSlider(
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(shown, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+            Text(shown, fontFamily = PlexMono, style = MaterialTheme.typography.titleMedium)
         }
         Slider(
             value = draft.coerceIn(0f, options.lastIndex.coerceAtLeast(1).toFloat()),
@@ -91,7 +91,7 @@ fun IntSlider(
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 if (shown == value) valueLabel else if (shown > 0) "+$shown" else shown.toString(),
-                fontFamily = FontFamily.Monospace,
+                fontFamily = PlexMono,
                 style = MaterialTheme.typography.titleMedium,
             )
         }

@@ -4,6 +4,8 @@ A local remote for a Sony A7R III. It covers the part of Imaging Edge Mobile tha
 
 This project is not affiliated with Sony. Imaging Edge, Alpha, and A7R III are trademarks of Sony.
 
+The web remote and the Android app share one field design system: dark surfaces, amber actions, IBM Plex Sans for the interface, and IBM Plex Mono for exposure values. The tokens are listed in `DESIGN.md`.
+
 ## What works
 
 The A7R III does not use Sony's current Camera Remote SDK. That SDK starts at later bodies such as the A7R IV. This app uses the camera's built-in Wi-Fi remote service instead, the JSON command API that Imaging Edge Mobile and other third-party remotes have used with this generation.

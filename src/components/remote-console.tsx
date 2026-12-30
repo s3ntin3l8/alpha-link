@@ -43,7 +43,7 @@ function SettingSelect({
   const items = options.includes(value) || !value ? options : [value, ...options];
   return (
     <label className="grid gap-1.5">
-      <span className="text-[11px] tracking-[0.14em] text-[#b7b1a4] uppercase">{label}</span>
+      <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">{label}</span>
       <Select
         value={value}
         disabled={disabled || items.length === 0}
@@ -51,10 +51,10 @@ function SettingSelect({
           if (typeof next === "string") onChange(next);
         }}
       >
-        <SelectTrigger className="h-9 w-full border-[#3a3832] bg-[#1a1916] text-[#f3efe6]">
+        <SelectTrigger className="h-9 w-full border-border bg-card text-foreground">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent className="border-[#3a3832] bg-[#1a1916] text-[#f3efe6]">
+        <SelectContent className="border-border bg-card text-foreground">
           {items.map((item) => (
             <SelectItem key={item} value={item}>
               {item}
@@ -128,19 +128,19 @@ export function RemoteConsole() {
 
   if (!status.connected) {
     return (
-      <main className="min-h-screen bg-[#10110f] text-[#f3efe6]">
+      <main className="min-h-screen bg-background text-foreground">
         <div className="mx-auto grid min-h-screen max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:px-8">
           <section>
-            <p className="text-xs tracking-[0.22em] text-[#d7a15a] uppercase">A7R III remote</p>
+            <p className="text-xs tracking-[0.22em] text-primary uppercase">A7R III remote</p>
             <h1 className="mt-3 max-w-xl text-4xl leading-tight font-medium tracking-tight sm:text-5xl">
               Frame, focus, and fire the shutter from this screen.
             </h1>
-            <p className="mt-4 max-w-xl text-base leading-7 text-[#c9c2b4]">
+            <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">
               This is a local stand-in for Imaging Edge Mobile. It talks to the camera over the
               same Wi-Fi remote session the body already offers, then shows live view, exposure,
               and the shutter in a browser.
             </p>
-            <ol className="mt-8 grid gap-3 text-sm leading-6 text-[#ddd6c8]">
+            <ol className="mt-8 grid gap-3 text-sm leading-6 text-foreground">
               <li>1. On the camera, set Airplane Mode to Off.</li>
               <li>2. Open MENU, then Network, then Ctrl w/ Smartphone, and turn it On.</li>
               <li>3. Choose Connection. Press the Delete button if you need the SSID and password.</li>
@@ -149,28 +149,28 @@ export function RemoteConsole() {
             </ol>
           </section>
 
-          <section className="rounded-2xl border border-[#34322c] bg-[#181714] p-5 shadow-2xl">
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-2xl">
             <h2 className="text-lg font-medium">Connect</h2>
-            <p className="mt-2 text-sm leading-6 text-[#b7b1a4]">
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
               Run this app on the computer that joined the camera Wi-Fi. A hosted page cannot
               reach the camera on your desk.
             </p>
             <div className="mt-5 grid gap-2">
-              <Label htmlFor="host" className="text-[#ddd6c8]">
+              <Label htmlFor="host" className="text-foreground">
                 Camera address
               </Label>
               <Input
                 id="host"
                 value={host}
                 onChange={(event) => setHost(event.target.value)}
-                className="h-10 border-[#3a3832] bg-[#10110f] text-[#f3efe6]"
+                className="h-10 border-border bg-background text-foreground"
                 autoComplete="off"
               />
             </div>
-            {error ? <p className="mt-3 text-sm text-[#f0a090]">{error}</p> : null}
+            {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
             <div className="mt-5 grid gap-2">
               <Button
-                className="h-10 bg-[#d7a15a] text-[#1a140c] hover:bg-[#e4b56f]"
+                className="h-10 bg-primary text-primary-foreground hover:bg-primary/90"
                 disabled={busy !== null || !cameraConnectAllowed}
                 onClick={() =>
                   void run("connect", async () => {
@@ -188,7 +188,7 @@ export function RemoteConsole() {
               </Button>
               <Button
                 variant="outline"
-                className="h-10 border-[#3a3832] bg-transparent text-[#f3efe6] hover:bg-[#24221e]"
+                className="h-10 border-border bg-transparent text-foreground hover:bg-muted"
                 disabled={busy !== null}
                 onClick={() =>
                   void run("sim", async () => {
@@ -201,7 +201,7 @@ export function RemoteConsole() {
                 Open the simulator
               </Button>
             </div>
-            <p className="mt-4 text-xs leading-5 text-[#8f897c]">
+            <p className="mt-4 text-xs leading-5 text-subtle">
               The simulator is a stand-in body for trying the controls. It is labeled on the live
               view and does not talk to your camera.
             </p>
@@ -223,34 +223,34 @@ export function RemoteConsole() {
     status.exposureMode.toLowerCase().includes("program") && status.programShiftMax > status.programShiftMin;
 
   return (
-    <main className="min-h-screen bg-[#0d0e0c] text-[#f3efe6]">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2a2924] px-4 py-3">
+    <main className="min-h-screen bg-background text-foreground">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div>
-          <p className="text-[11px] tracking-[0.18em] text-[#d7a15a] uppercase">Remote shooting</p>
+          <p className="text-[11px] tracking-[0.18em] text-primary uppercase">Remote shooting</p>
           <h1 className="text-lg font-medium">{status.model ?? "Camera"}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status.mode === "simulator" ? (
-            <Badge className="bg-[#3a2a16] text-[#f0c98a]">Simulator</Badge>
+            <Badge className="bg-warning text-warning-foreground">Simulator</Badge>
           ) : (
-            <Badge className="bg-[#1d3328] text-[#b7e0c4]">{status.host}</Badge>
+            <Badge className="bg-live text-live-foreground">{status.host}</Badge>
           )}
-          <Badge variant="outline" className="border-[#3a3832] text-[#ddd6c8]">
+          <Badge variant="outline" className="border-border text-foreground">
             {statusLabel(status.cameraStatus)}
           </Badge>
           {status.batteryPercent !== null ? (
-            <Badge variant="outline" className="border-[#3a3832] text-[#ddd6c8]">
+            <Badge variant="outline" className="border-border text-foreground">
               {status.batteryPercent}%
             </Badge>
           ) : null}
           {status.focusStatus ? (
-            <Badge variant="outline" className="border-[#3a3832] text-[#ddd6c8]">
+            <Badge variant="outline" className="border-border text-foreground">
               {status.focusStatus}
             </Badge>
           ) : null}
           <Button
             variant="outline"
-            className="border-[#3a3832] bg-transparent text-[#f3efe6] hover:bg-[#24221e]"
+            className="border-border bg-transparent text-foreground hover:bg-muted"
             onClick={() => void run("disconnect", () => post("/api/disconnect"))}
           >
             Disconnect
@@ -259,13 +259,13 @@ export function RemoteConsole() {
       </header>
 
       {status.mode === "simulator" ? (
-        <p className="border-b border-[#3a2a16] bg-[#241c12] px-4 py-2 text-sm text-[#f0c98a]">
+        <p className="border-b border-warning bg-warning px-4 py-2 text-sm text-warning-foreground">
           Simulator is running. Connect to the real A7R III from a computer on the camera Wi-Fi
           when you want the shutter to fire.
         </p>
       ) : null}
       {error || status.lastError ? (
-        <p className="border-b border-[#4a2a24] bg-[#2a1814] px-4 py-2 text-sm text-[#f0a090]">
+        <p className="border-b border-destructive/40 bg-destructive/15 px-4 py-2 text-sm text-destructive">
           {error || status.lastError}
         </p>
       ) : null}
@@ -289,18 +289,18 @@ export function RemoteConsole() {
               }}
             />
             {canTouchAf ? (
-              <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-[#f3efe6]">
+              <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-foreground">
                 Tap to focus
               </div>
             ) : null}
             {status.recording ? (
-              <div className="absolute top-3 left-3 rounded-full bg-[#8f1d1d] px-3 py-1 text-xs tracking-wide">
+              <div className="absolute top-3 left-3 rounded-full bg-record px-3 py-1 text-xs tracking-wide">
                 REC {status.recordingSeconds}s
               </div>
             ) : null}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 border-t border-[#2a2924] px-4 py-3 text-center font-mono text-sm sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2 border-t border-border px-4 py-3 text-center font-mono text-sm sm:grid-cols-6">
             <Readout label="Mode" value={status.exposureMode} />
             <Readout label="Shutter" value={status.shutter} />
             <Readout label="Aperture" value={`f/${status.aperture}`} />
@@ -312,7 +312,7 @@ export function RemoteConsole() {
           <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-5">
             <Button
               variant="outline"
-              className="h-12 min-w-28 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+              className="h-12 min-w-28 border-border bg-card text-foreground"
               disabled={busy !== null}
               onPointerDown={() => void post("/api/focus", { active: true }).then(setStatus).catch(() => undefined)}
               onPointerUp={() => void post("/api/focus", { active: false }).then(setStatus).catch(() => undefined)}
@@ -322,7 +322,7 @@ export function RemoteConsole() {
             </Button>
             {status.shootMode === "movie" ? (
               <Button
-                className="h-16 min-w-40 rounded-full bg-[#c4473a] text-base text-white hover:bg-[#d45a4c]"
+                className="h-16 min-w-40 rounded-full bg-record text-base text-white hover:bg-record/90"
                 disabled={busy !== null}
                 onClick={() =>
                   void run("movie", () => post("/api/movie", { recording: !status.recording }))
@@ -333,7 +333,7 @@ export function RemoteConsole() {
             ) : bulbReady || burstReady ? (
               <button
                 type="button"
-                className="grid size-20 place-items-center rounded-full border-[6px] border-[#f3efe6] bg-[#d7a15a] text-sm font-medium text-[#1a140c] disabled:opacity-50"
+                className="grid size-20 place-items-center rounded-full border-[6px] border-foreground bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
                 disabled={busy !== null && busy !== "hold"}
                 onPointerDown={() => {
                   const path = bulbReady ? "/api/bulb" : "/api/burst";
@@ -353,7 +353,7 @@ export function RemoteConsole() {
             ) : (
               <button
                 type="button"
-                className="grid size-20 place-items-center rounded-full border-[6px] border-[#f3efe6] bg-[#d7a15a] text-sm font-medium text-[#1a140c] disabled:opacity-50"
+                className="grid size-20 place-items-center rounded-full border-[6px] border-foreground bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
                 disabled={busy !== null}
                 onClick={() => {
                   if (status.selfTimer > 0) {
@@ -377,7 +377,7 @@ export function RemoteConsole() {
             )}
             <Button
               variant="outline"
-              className="h-12 min-w-28 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+              className="h-12 min-w-28 border-border bg-card text-foreground"
               disabled={busy !== null}
               onClick={() =>
                 void changeSetting("shootMode", status.shootMode === "movie" ? "still" : "movie")
@@ -388,17 +388,17 @@ export function RemoteConsole() {
           </div>
 
           {latest ? (
-            <div className="border-t border-[#2a2924] px-4 py-4">
+            <div className="border-t border-border px-4 py-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm tracking-[0.14em] text-[#b7b1a4] uppercase">This session</h2>
-                <span className="text-xs text-[#8f897c]">{status.captures.length} saved here</span>
+                <h2 className="text-sm tracking-[0.14em] text-muted-foreground uppercase">This session</h2>
+                <span className="text-xs text-subtle">{status.captures.length} saved here</span>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {status.captures.map((capture) => (
                   <button
                     key={capture.id}
                     type="button"
-                    className="shrink-0 overflow-hidden rounded-md border border-[#3a3832]"
+                    className="shrink-0 overflow-hidden rounded-md border border-border"
                     onClick={() => setSelected(capture.id)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -411,7 +411,7 @@ export function RemoteConsole() {
                 ))}
               </div>
               {selected ? (
-                <div className="mt-3 overflow-hidden rounded-lg border border-[#3a3832]">
+                <div className="mt-3 overflow-hidden rounded-lg border border-border">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`/api/captures/${encodeURIComponent(selected)}`}
@@ -422,13 +422,13 @@ export function RemoteConsole() {
               ) : null}
             </div>
           ) : (
-            <p className="border-t border-[#2a2924] px-4 py-4 text-sm text-[#8f897c]">
+            <p className="border-t border-border px-4 py-4 text-sm text-subtle">
               Pictures you take in this session show up here. The full file stays on the camera card.
             </p>
           )}
         </section>
 
-        <aside className="grid content-start gap-4 border-t border-[#2a2924] p-4 lg:border-t-0 lg:border-l">
+        <aside className="grid content-start gap-4 border-t border-border p-4 lg:border-t-0 lg:border-l">
           <SettingSelect
             label="Exposure mode"
             value={status.exposureMode}
@@ -518,14 +518,14 @@ export function RemoteConsole() {
           ) : null}
           {showProgramShift ? (
             <div className="grid gap-2">
-              <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-[#b7b1a4] uppercase">
+              <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                 <span>Program shift</span>
-                <span className="font-mono tracking-normal text-[#f3efe6] normal-case">{status.programShift}</span>
+                <span className="font-mono tracking-normal text-foreground normal-case">{status.programShift}</span>
               </div>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
-                  className="flex-1 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+                  className="flex-1 border-border bg-card text-foreground"
                   disabled={busy !== null || status.programShift <= status.programShiftMin}
                   onClick={() => void changeSetting("programShift", String(status.programShift - 1))}
                 >
@@ -533,7 +533,7 @@ export function RemoteConsole() {
                 </Button>
                 <Button
                   variant="outline"
-                  className="flex-1 border-[#3a3832] bg-[#181714] text-[#f3efe6]"
+                  className="flex-1 border-border bg-card text-foreground"
                   disabled={busy !== null || status.programShift >= status.programShiftMax}
                   onClick={() => void changeSetting("programShift", String(status.programShift + 1))}
                 >
@@ -543,9 +543,9 @@ export function RemoteConsole() {
             </div>
           ) : null}
           <div className="grid gap-2">
-            <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-[#b7b1a4] uppercase">
+            <div className="flex items-center justify-between text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
               <span>Compensation index</span>
-              <span className="font-mono tracking-normal text-[#f3efe6] normal-case">{evLabel}</span>
+              <span className="font-mono tracking-normal text-foreground normal-case">{evLabel}</span>
             </div>
             <Slider
               min={status.evMin}
@@ -563,14 +563,14 @@ export function RemoteConsole() {
               }}
             />
           </div>
-          <p className="text-xs leading-5 text-[#8f897c]">
+          <p className="text-xs leading-5 text-subtle">
             Available choices come from the camera. A control stays hidden until the body lists it.
             Set the shutter to BULB for a held exposure, or choose a continuous drive mode and hold
             the shutter for a burst.
           </p>
           {status.availableApis.length > 0 ? (
-            <details className="text-xs leading-5 text-[#8f897c]">
-              <summary className="cursor-pointer text-[#b7b1a4]">
+            <details className="text-xs leading-5 text-subtle">
+              <summary className="cursor-pointer text-muted-foreground">
                 {status.availableApis.length} camera commands available now
               </summary>
               <p className="mt-2 break-words">{status.availableApis.join(", ")}</p>
@@ -593,8 +593,8 @@ function statusLabel(status: string) {
 function Readout({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[10px] tracking-[0.16em] text-[#8f897c] uppercase">{label}</div>
-      <div className="mt-1 truncate text-[#f3efe6]">{value}</div>
+      <div className="text-[10px] tracking-[0.16em] text-subtle uppercase">{label}</div>
+      <div className="mt-1 truncate text-foreground">{value}</div>
     </div>
   );
 }

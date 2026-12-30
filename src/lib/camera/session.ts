@@ -14,6 +14,7 @@ import {
 } from "./transfer";
 import { movieFileFormatsFromResult } from "./movie-format";
 import { clampColorTemperature, whiteBalanceFromAvailable } from "./white-balance";
+import { intervalVisible, parseIntervalRequest } from "./interval";
 import {
   canSetPostviewImageSize,
   preferredPostviewSize,
@@ -41,6 +42,7 @@ type Session = {
   liveviewAbort: AbortController | null;
   eventTimer: ReturnType<typeof setInterval> | null;
   connecting: boolean;
+  intervalAbort: AbortController | null;
 };
 
 const globalKey = "__a7rRemoteSession";
@@ -61,6 +63,7 @@ function session(): Session {
       liveviewAbort: null,
       eventTimer: null,
       connecting: false,
+      intervalAbort: null,
     };
   }
   return g[globalKey];
@@ -73,8 +76,17 @@ function publishFrame(frame: Buffer) {
   for (const waiter of waiters) waiter(frame);
 }
 
+function stopIntervalLoop() {
+  const s = session();
+  s.intervalAbort?.abort();
+  s.intervalAbort = null;
+  s.status.intervalRunning = false;
+  s.status.intervalWaitSeconds = 0;
+}
+
 function stopLoops() {
   const s = session();
+  stopIntervalLoop();
   s.liveviewAbort?.abort();
   s.liveviewAbort = null;
   if (s.eventTimer) clearInterval(s.eventTimer);
@@ -482,6 +494,11 @@ function publicStatus(): CameraStatus {
         ...capture,
         savedName: capture.savedName || remoteStillFileName(capture.id),
       })),
+      intervalRunning: s.status.intervalRunning,
+      intervalTaken: s.status.intervalTaken,
+      intervalRemaining: s.status.intervalRemaining,
+      intervalWaitSeconds: s.status.intervalWaitSeconds,
+      lastError: s.status.lastError ?? status.lastError,
     };
   }
   if (s.transfer) {
@@ -708,6 +725,12 @@ export async function halfPress(active: boolean) {
 
 export async function captureStill() {
   const s = session();
+  if (s.status.intervalRunning) throw new Error("Stop the interval timer first.");
+  return takeStill();
+}
+
+async function takeStill() {
+  const s = session();
   if (s.simulator) {
     const id = await s.simulator.capture();
     const jpeg = s.simulator.getCapture(id);
@@ -758,6 +781,83 @@ export async function captureStill() {
   } else {
     s.status.savedStill = null;
   }
+  return publicStatus();
+}
+
+function waitForInterval(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function runInterval(seconds: number, count: number, signal: AbortSignal) {
+  const s = session();
+  try {
+    for (let taken = 0; taken < count; taken += 1) {
+      if (signal.aborted || !s.status.connected) break;
+      await takeStill();
+      s.status.intervalTaken = taken + 1;
+      s.status.intervalRemaining = count - taken - 1;
+      if (taken + 1 >= count || signal.aborted) break;
+      for (let left = seconds; left > 0; left -= 1) {
+        if (signal.aborted) break;
+        s.status.intervalWaitSeconds = left;
+        await waitForInterval(1000, signal);
+      }
+      s.status.intervalWaitSeconds = 0;
+    }
+  } catch (error) {
+    s.status.lastError = error instanceof Error ? error.message : "The interval timer stopped.";
+  } finally {
+    if (s.intervalAbort?.signal === signal) s.intervalAbort = null;
+    s.status.intervalRunning = false;
+    s.status.intervalWaitSeconds = 0;
+  }
+}
+
+export async function startInterval(seconds: unknown, count: unknown) {
+  const s = session();
+  if (!s.status.connected || s.status.role !== "shooting") {
+    throw new Error("Connect to the camera first.");
+  }
+  if (s.status.intervalRunning) throw new Error("The interval timer is already running.");
+  const request = parseIntervalRequest(seconds, count);
+  const shootMode = s.simulator ? s.simulator.status().shootMode : s.status.shootMode;
+  const availableApis = s.simulator ? s.simulator.status().availableApis : s.status.availableApis;
+  if (
+    !intervalVisible({
+      simulator: s.mode === "simulator",
+      shootMode,
+      availableApis,
+    })
+  ) {
+    throw new Error("This camera does not list remote still capture.");
+  }
+  const abort = new AbortController();
+  s.intervalAbort = abort;
+  s.status.intervalRunning = true;
+  s.status.intervalTaken = 0;
+  s.status.intervalRemaining = request.count;
+  s.status.intervalWaitSeconds = 0;
+  s.status.lastError = null;
+  void runInterval(request.seconds, request.count, abort.signal);
+  return publicStatus();
+}
+
+export async function stopInterval() {
+  stopIntervalLoop();
   return publicStatus();
 }
 

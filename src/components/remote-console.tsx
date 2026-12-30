@@ -19,6 +19,7 @@ import { zoomControlVisible } from "@/lib/camera/zoom";
 import { movieFileFormatVisible } from "@/lib/camera/movie-format";
 import { rememberedCameraHost } from "@/lib/camera/remember";
 import { colorTemperatureVisible } from "@/lib/camera/white-balance";
+import { intervalVisible } from "@/lib/camera/interval";
 import { TransferConsole } from "@/components/transfer-console";
 
 async function post(path: string, body?: unknown) {
@@ -96,6 +97,8 @@ export function RemoteConsole() {
   const [liveNonce, setLiveNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [intervalSeconds, setIntervalSeconds] = useState("5");
+  const [intervalCount, setIntervalCount] = useState("4");
   const holdQueue = useRef(Promise.resolve());
   const kelvinHold = useRef<number | null>(null);
 
@@ -440,7 +443,7 @@ export function RemoteConsole() {
               <button
                 type="button"
                 className="grid size-20 place-items-center rounded-full border-[6px] border-foreground bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
-                disabled={busy !== null}
+                disabled={busy !== null || status.intervalRunning}
                 onClick={() => {
                   if (status.selfTimer > 0) {
                     setCountdown(status.selfTimer);
@@ -502,6 +505,61 @@ export function RemoteConsole() {
                 onPointerLeave={() => void post("/api/zoom", { direction: "in", movement: "stop" }).catch(() => undefined)}
               >
                 Zoom in
+              </Button>
+            </div>
+          ) : null}
+
+          {intervalVisible({
+            simulator: status.mode === "simulator",
+            shootMode: status.shootMode,
+            availableApis: status.availableApis,
+          }) ? (
+            <div className="grid gap-3 border-t border-border px-4 py-4">
+              <div className="grid gap-1">
+                <h2 className="text-sm tracking-[0.14em] text-muted-foreground uppercase">Interval</h2>
+                <span className="text-xs text-subtle">
+                  {status.intervalRunning
+                    ? status.intervalWaitSeconds > 0
+                      ? `Next shot in ${status.intervalWaitSeconds}s`
+                      : `Shot ${status.intervalTaken + (status.intervalRemaining > 0 ? 1 : 0)} of ${status.intervalTaken + status.intervalRemaining}`
+                    : "Repeats the shutter while this remote session stays up"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1.5">
+                  <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Seconds</span>
+                  <Input
+                    value={intervalSeconds}
+                    inputMode="numeric"
+                    disabled={status.intervalRunning || busy !== null}
+                    onChange={(event) => setIntervalSeconds(event.target.value)}
+                    className="h-9 border-border bg-card text-foreground"
+                  />
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Shots</span>
+                  <Input
+                    value={intervalCount}
+                    inputMode="numeric"
+                    disabled={status.intervalRunning || busy !== null}
+                    onChange={(event) => setIntervalCount(event.target.value)}
+                    className="h-9 border-border bg-card text-foreground"
+                  />
+                </label>
+              </div>
+              <Button
+                variant={status.intervalRunning ? "outline" : "default"}
+                className="h-10"
+                disabled={busy !== null && !status.intervalRunning}
+                onClick={() =>
+                  void run("interval", () =>
+                    status.intervalRunning
+                      ? post("/api/interval", { active: false })
+                      : post("/api/interval", { seconds: Number(intervalSeconds), count: Number(intervalCount) }),
+                  )
+                }
+              >
+                {status.intervalRunning ? "Stop interval" : "Start interval"}
               </Button>
             </div>
           ) : null}

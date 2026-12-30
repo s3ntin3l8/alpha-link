@@ -20,6 +20,7 @@ import {
   parseColorTemperatureRange,
   whiteBalanceFromAvailable,
 } from "../src/lib/camera/white-balance.ts";
+import { intervalVisible, parseIntervalRequest } from "../src/lib/camera/interval.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -154,6 +155,16 @@ test("color temperature appears only when the body lists a Kelvin range", () => 
     ]).colorTemperature,
     null,
   );
+});
+
+test("interval timer accepts a bounded shot plan and stays hidden without still capture", () => {
+  assert.deepEqual(parseIntervalRequest(5, 4), { seconds: 5, count: 4 });
+  assert.throws(() => parseIntervalRequest(1, 4), /Interval must be/);
+  assert.throws(() => parseIntervalRequest(5, 0), /Shot count must be/);
+  assert.equal(intervalVisible({ simulator: true, shootMode: "still", availableApis: [] }), true);
+  assert.equal(intervalVisible({ simulator: false, shootMode: "movie", availableApis: ["actTakePicture"] }), false);
+  assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["startMovieRec"] }), false);
+  assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["actTakePicture"] }), true);
 });
 
 test("camera hosts must stay on a local network", () => {

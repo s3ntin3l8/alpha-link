@@ -199,6 +199,8 @@ fun RemoteApp(viewModel: RemoteViewModel) {
                 onBulb = viewModel::setBulb,
                 onBurst = viewModel::setBurst,
                 onRecording = viewModel::setRecording,
+                onStartInterval = viewModel::startInterval,
+                onStopInterval = viewModel::stopInterval,
                 onScanLocation = scan,
                 onConnectLocation = viewModel::connectLocationCamera,
                 onStopLocation = viewModel::stopLocationLink,
@@ -383,6 +385,8 @@ internal fun RemoteScreen(
     onBulb: (Boolean) -> Unit,
     onBurst: (Boolean) -> Unit,
     onRecording: (Boolean) -> Unit,
+    onStartInterval: (Int, Int) -> Unit,
+    onStopInterval: () -> Unit,
     onScanLocation: () -> Unit,
     onConnectLocation: (String, Boolean) -> Unit,
     onStopLocation: () -> Unit,
@@ -448,13 +452,13 @@ internal fun RemoteScreen(
                         LivePane(status, frame, onTouchFocus, Modifier.weight(1f).fillMaxWidth())
                         ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
                     }
-                    ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
+                    ControlPane(status, location, onSetting, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.width(340.dp).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     LivePane(status, frame, onTouchFocus, Modifier.fillMaxWidth().height(240.dp))
                     ShutterBar(status, onSetting, onHalfPress, onCapture, onBulb, onBurst, onRecording, onZoom)
-                    ControlPane(status, location, onSetting, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
+                    ControlPane(status, location, onSetting, onStartInterval, onStopInterval, onScanLocation, onConnectLocation, onStopLocation, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -577,7 +581,7 @@ private fun ShutterBar(
                                 if (current.bulbReady) bulb.value(true) else burst.value(true)
                                 tryAwaitRelease()
                                 if (current.bulbReady) bulb.value(false) else burst.value(false)
-                            } else if (!current.busy) {
+                            } else if (!current.busy && !current.intervalRunning) {
                                 if (current.shootMode == "movie") recording.value(!current.recording)
                                 else capture.value()
                             }
@@ -641,12 +645,16 @@ private fun ControlPane(
     status: CameraStatus,
     location: LocationLinkStatus,
     onSetting: (String, String) -> Unit,
+    onStartInterval: (Int, Int) -> Unit,
+    onStopInterval: () -> Unit,
     onScanLocation: () -> Unit,
     onConnectLocation: (String, Boolean) -> Unit,
     onStopLocation: () -> Unit,
     modifier: Modifier,
 ) {
-    val enabled = !status.busy
+    val enabled = !status.busy && !status.intervalRunning
+    var intervalSeconds by remember { mutableStateOf("5") }
+    var intervalCount by remember { mutableStateOf("4") }
     Column(
         modifier
             .verticalScroll(rememberScrollState())
@@ -659,6 +667,51 @@ private fun ControlPane(
             Readout("ISO", status.iso)
         }
         Spacer(Modifier.height(8.dp))
+        if (status.showInterval) {
+            Text("Interval", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (status.intervalRunning) {
+                    if (status.intervalWaitSeconds > 0) "Next shot in ${status.intervalWaitSeconds}s"
+                    else "Shot ${status.intervalTaken + if (status.intervalRemaining > 0) 1 else 0} of ${status.intervalTaken + status.intervalRemaining}"
+                } else {
+                    "Repeats the shutter while this remote session stays up."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = intervalSeconds,
+                    onValueChange = { intervalSeconds = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Seconds") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = intervalCount,
+                    onValueChange = { intervalCount = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Shots") },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                )
+            }
+            if (status.intervalRunning) {
+                OutlinedButton(onClick = onStopInterval, modifier = Modifier.padding(top = 8.dp).fillMaxWidth()) {
+                    Text("Stop interval")
+                }
+            } else {
+                Button(
+                    onClick = {
+                        onStartInterval(intervalSeconds.toIntOrNull() ?: 0, intervalCount.toIntOrNull() ?: 0)
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                ) { Text("Start interval") }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         ChoiceRow("Exposure mode", status.exposureMode, status.exposureModes, enabled) { onSetting("exposureMode", it) }
         SteppedSlider("Shutter speed", status.shutter, status.shutters, enabled) { onSetting("shutter", it) }
         SteppedSlider("Aperture", status.aperture, status.apertures, enabled) { onSetting("aperture", it) }

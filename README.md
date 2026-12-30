@@ -21,6 +21,7 @@ On a computer that has joined the camera network, the app can:
 - Zoom in and out when the body lists `actZoom` and a power-zoom lens is reporting its position
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
 - Save the postview JPEG from each single remote still to this computer, and keep that preview in the session strip
+- Run an interval timer that repeats the remote shutter while Ctrl w/ Smartphone stays open
 - Copy pictures from the card when the camera is in Send to Smartphone
 
 A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing.
@@ -29,7 +30,7 @@ A simulator is included so the screen can be tried without the camera. It is lab
 
 The A7R III does not offer card listing or download on the remote shooting API used by Ctrl w/ Smartphone. `getContentList`, `setCameraFunction`, and the later Camera Remote SDK are not available on this body. Transfer uses the camera's Send to Smartphone service instead, the same UPnP listing Imaging Edge Mobile uses. That path returns JPEG, including a JPEG stand-in when the card file is RAW. It does not download the ARW original. Original, 2M, and VGA choose among the JPEG copies the camera lists. They do not send a size command, because this transfer service does not offer one. Background transfer is not in this version.
 
-The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. After a successful join, the app remembers that camera Wi-Fi and can reconnect. The computer remote remembers the last camera address. Location tagging is in the Android app, because the camera receives that over Bluetooth.
+The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. After a successful join, the app remembers that camera Wi-Fi and can reconnect. The computer remote remembers the last camera address. Location tagging is in the Android app, because the camera receives that over Bluetooth. The interval timer is an app-side repeat of the remote shutter. It is not a camera interval mode, and it stops if the remote session ends.
 
 USB tethering with PC Remote is a separate path, used by tools such as gphoto2. This first version stays on the Wi-Fi remote the camera already uses with a phone.
 

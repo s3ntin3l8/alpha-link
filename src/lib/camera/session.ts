@@ -16,6 +16,12 @@ import { movieFileFormatsFromResult } from "./movie-format";
 import { clampColorTemperature, whiteBalanceFromAvailable } from "./white-balance";
 import { intervalVisible, parseIntervalRequest } from "./interval";
 import {
+  applyPresetSettings,
+  parsePresetSettings,
+  presetSkipMessage,
+  type PresetSkip,
+} from "./presets";
+import {
   canSetPostviewImageSize,
   preferredPostviewSize,
   remoteStillFileName,
@@ -655,6 +661,29 @@ export async function disconnect() {
   s.captures = [];
   s.latestFrame = null;
   s.status = emptyStatus();
+}
+
+export async function applyPreset(rawSettings: unknown, name = "preset") {
+  const s = session();
+  if (!s.status.connected && !s.simulator) throw new Error("Connect to the camera first.");
+  if (s.status.role === "transfer") throw new Error("Presets apply while remote shooting is open.");
+  if (s.status.intervalRunning) throw new Error("Stop the interval timer first.");
+  const settings = parsePresetSettings(rawSettings);
+  if (Object.keys(settings).length === 0) throw new Error("That preset has no camera settings to apply.");
+  const result = await applyPresetSettings(
+    settings,
+    () => publicStatus(),
+    async (key, value) => {
+      await setSetting(key, value);
+    },
+  );
+  const message = presetSkipMessage(name, result.skipped);
+  s.status.lastError = message;
+  return {
+    ...publicStatus(),
+    lastError: message,
+    presetSkipped: result.skipped as PresetSkip[],
+  };
 }
 
 export async function setSetting(key: SettingKey, value: string) {

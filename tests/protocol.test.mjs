@@ -21,6 +21,15 @@ import {
   whiteBalanceFromAvailable,
 } from "../src/lib/camera/white-balance.ts";
 import { intervalVisible, parseIntervalRequest } from "../src/lib/camera/interval.ts";
+import {
+  applyPresetSettings,
+  capturePresetSettings,
+  parseStoredPresets,
+  serializePresets,
+  upsertPreset,
+} from "../src/lib/camera/presets.ts";
+import { createSimulator } from "../src/lib/camera/simulator.ts";
+import { emptyStatus } from "../src/lib/camera/types.ts";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01, 0x02]);
 
@@ -165,6 +174,111 @@ test("interval timer accepts a bounded shot plan and stays hidden without still 
   assert.equal(intervalVisible({ simulator: false, shootMode: "movie", availableApis: ["actTakePicture"] }), false);
   assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["startMovieRec"] }), false);
   assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["actTakePicture"] }), true);
+});
+
+test("a preset saves listed setters and skips missing or read-only settings", () => {
+  const simulator = createSimulator();
+  const saved = capturePresetSettings(simulator.status());
+  assert.equal(saved.shootMode, "still");
+  assert.equal(saved.iso, "100");
+  assert.equal(saved.movieFileFormat, "XAVC S");
+  assert.equal(saved.whiteBalance, "Auto WB");
+  assert.equal(saved.colorTemperature, undefined);
+
+  const locked = emptyStatus();
+  locked.connected = true;
+  locked.mode = "camera";
+  locked.availableApis = ["setIsoSpeedRate", "setWhiteBalance"];
+  locked.iso = "400";
+  locked.candidates.iso = ["100", "400"];
+  locked.shutter = "1/125";
+  locked.candidates.shutter = ["1/125"];
+  locked.whiteBalance = "Daylight";
+  locked.candidates.whiteBalance = ["Auto WB", "Daylight"];
+  locked.flashMode = "off";
+  locked.candidates.flashMode = [];
+  const partial = capturePresetSettings(locked);
+  assert.deepEqual(Object.keys(partial).sort(), ["iso", "whiteBalance"]);
+  assert.equal(partial.shutter, undefined);
+  assert.equal(partial.flashMode, undefined);
+
+  const stored = upsertPreset([], { name: "  Photo  ", settings: saved, savedAt: "2026-12-30T00:00:00.000Z" });
+  assert.equal(stored[0]?.name, "Photo");
+  const roundTrip = parseStoredPresets(serializePresets(stored));
+  assert.equal(roundTrip[0]?.settings.iso, "100");
+  const overwritten = upsertPreset(stored, {
+    id: stored[0].id,
+    name: "Photo",
+    settings: { ...saved, iso: "800" },
+  });
+  assert.equal(overwritten.length, 1);
+  assert.equal(overwritten[0]?.settings.iso, "800");
+});
+
+test("applying a preset restores listed values and reports the rest", async () => {
+  const simulator = createSimulator();
+  const photo = capturePresetSettings(simulator.status());
+  simulator.setSetting("iso", "800");
+  simulator.setSetting("whiteBalance", "Daylight");
+  simulator.setSetting("shootMode", "movie");
+  const applied = await applyPresetSettings(
+    photo,
+    () => simulator.status(),
+    (key, value) => simulator.setSetting(key, value),
+  );
+  assert.equal(simulator.status().iso, "100");
+  assert.equal(simulator.status().whiteBalance, "Auto WB");
+  assert.equal(simulator.status().shootMode, "still");
+  assert.equal(applied.skipped.length, 0);
+
+  simulator.setSetting("iso", "1600");
+  const partial = await applyPresetSettings(
+    { iso: "400", movieFileFormat: "AVCHD", flashMode: "rearSync" },
+    () => simulator.status(),
+    (key, value) => simulator.setSetting(key, value),
+  );
+  assert.equal(simulator.status().iso, "400");
+  assert.equal(partial.skipped.some((item) => item.key === "movieFileFormat"), true);
+  assert.equal(simulator.status().movieFileFormat, "XAVC S");
+
+  const unsupported = emptyStatus();
+  unsupported.connected = true;
+  unsupported.mode = "camera";
+  unsupported.availableApis = ["setIsoSpeedRate"];
+  unsupported.iso = "200";
+  unsupported.candidates.iso = ["200", "400"];
+  unsupported.candidates.driveMode = ["Single"];
+  unsupported.driveMode = "Single";
+  const skippedUnsupported = await applyPresetSettings(
+    { iso: "400", driveMode: "Continuous" },
+    () => unsupported,
+    (key, value) => {
+      if (key === "iso") unsupported.iso = value;
+    },
+  );
+  assert.equal(unsupported.iso, "400");
+  assert.equal(skippedUnsupported.applied.includes("iso"), true);
+  assert.equal(skippedUnsupported.skipped[0]?.key, "driveMode");
+
+  const lockedApply = emptyStatus();
+  lockedApply.connected = true;
+  lockedApply.mode = "camera";
+  lockedApply.availableApis = ["setIsoSpeedRate", "setShutterSpeed"];
+  lockedApply.iso = "100";
+  lockedApply.shutter = "1/60";
+  lockedApply.candidates.iso = ["100", "400"];
+  lockedApply.candidates.shutter = ["1/60", "1/125"];
+  const lockedResult = await applyPresetSettings(
+    { iso: "400", shutter: "1/125" },
+    () => lockedApply,
+    (key, value) => {
+      if (key === "shutter") throw new Error("The camera is busy or not ready for that command.");
+      if (key === "iso") lockedApply.iso = value;
+    },
+  );
+  assert.equal(lockedApply.iso, "400");
+  assert.equal(lockedResult.skipped[0]?.key, "shutter");
+  assert.match(lockedResult.skipped[0]?.reason ?? "", /busy|rejected|Shutter/i);
 });
 
 test("camera hosts must stay on a local network", () => {

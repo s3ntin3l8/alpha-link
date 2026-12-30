@@ -228,9 +228,33 @@ class CameraController(private val context: Context) {
     }
 
     suspend fun setSetting(key: String, value: String) = mutate(showBusy = false) {
+        writeSetting(key, value)
+    }
+
+    suspend fun applyPreset(name: String, settings: Map<String, String>) {
+        var message: String? = null
+        mutate(showBusy = true) {
+            val current = _status.value
+            if (!current.connected || current.transfer) error("Connect to the camera first.")
+            if (current.intervalRunning) error("Stop the interval timer first.")
+            if (settings.isEmpty()) error("That preset has no camera settings to apply.")
+            val result = Presets.apply(settings, { liveStatus() }) { key, value ->
+                _status.value = writeSetting(key, value)
+            }
+            message = Presets.skipMessage(name, result.skipped)
+            liveStatus().copy(error = message)
+        }
+        if (message != null) {
+            _status.value = _status.value.copy(error = message)
+        }
+    }
+
+    private fun liveStatus(): CameraStatus = simulator?.snapshot() ?: _status.value
+
+    private suspend fun writeSetting(key: String, value: String): CameraStatus {
         simulator?.let {
             it.set(key, value)
-            return@mutate it.snapshot()
+            return it.snapshot()
         }
         val camera = client ?: error("Connect to the camera first.")
         when (key) {
@@ -272,7 +296,7 @@ class CameraController(private val context: Context) {
         }
         var next = refresh(camera, _status.value)
         if (key == "programShift") next = next.copy(programShift = value.toInt())
-        next
+        return next
     }
 
     suspend fun halfPress(active: Boolean) = mutate {

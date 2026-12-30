@@ -11,6 +11,9 @@ import dev.alpharemote.app.camera.CameraController
 import dev.alpharemote.app.camera.CameraCredentials
 import dev.alpharemote.app.camera.CameraWifi
 import dev.alpharemote.app.camera.CameraWifiJoiner
+import dev.alpharemote.app.camera.CameraPreset
+import dev.alpharemote.app.camera.PresetStore
+import dev.alpharemote.app.camera.Presets
 import dev.alpharemote.app.camera.SavedCamera
 import dev.alpharemote.app.camera.SavedCameraStore
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +27,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val controller = CameraController(application)
     private val wifi = CameraWifiJoiner(application)
     private val savedStore = SavedCameraStore(application)
+    private val presetStore = PresetStore(application)
     val status = controller.status.stateIn(viewModelScope, SharingStarted.Eagerly, controller.status.value)
     val frame = controller.frame.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val location = LocationLinkService.status.stateIn(
@@ -35,6 +39,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     val pendingWifi = MutableStateFlow<CameraWifi?>(null)
     val linkError = MutableStateFlow<String?>(null)
     val savedCamera = MutableStateFlow(savedStore.load())
+    val presets = MutableStateFlow(presetStore.load())
     val pendingHost = MutableStateFlow("192.168.122.1")
     private var joining = false
 
@@ -51,6 +56,36 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         linkMessage.value = null
     }
     fun setSetting(key: String, value: String) = launch { controller.setSetting(key, value) }
+    fun savePreset(name: String) {
+        try {
+            val next = Presets.upsert(presets.value, name, Presets.capture(controller.status.value))
+            presetStore.save(next)
+            presets.value = next
+        } catch (error: Exception) {
+            reportError(error.message ?: "Could not save that preset.")
+        }
+    }
+    fun overwritePreset(id: String) {
+        val existing = presets.value.firstOrNull { it.id == id } ?: return
+        try {
+            val next = Presets.upsert(
+                presets.value,
+                existing.name,
+                Presets.capture(controller.status.value),
+                id = existing.id,
+            )
+            presetStore.save(next)
+            presets.value = next
+        } catch (error: Exception) {
+            reportError(error.message ?: "Could not overwrite that preset.")
+        }
+    }
+    fun deletePreset(id: String) {
+        val next = Presets.delete(presets.value, id)
+        presetStore.save(next)
+        presets.value = next
+    }
+    fun applyPreset(preset: CameraPreset) = launch { controller.applyPreset(preset.name, preset.settings) }
     fun halfPress(active: Boolean) = launch { controller.halfPress(active) }
     fun touchFocus(x: Float, y: Float) = launch { controller.touchFocus(x, y) }
     fun zoom(direction: String, movement: String) = launch { controller.zoom(direction, movement) }

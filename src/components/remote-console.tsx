@@ -31,6 +31,7 @@ import {
   type CameraPreset,
 } from "@/lib/camera/presets";
 import { TransferConsole } from "@/components/transfer-console";
+import { LiveViewStage, StillReview } from "@/components/live-view-stage";
 
 async function post(path: string, body?: unknown) {
   const response = await fetch(path, {
@@ -106,6 +107,9 @@ export function RemoteConsole() {
   const [error, setError] = useState<string | null>(null);
   const [liveNonce, setLiveNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [gridOn, setGridOn] = useState(false);
+  const [highlightsOn, setHighlightsOn] = useState(false);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [intervalSeconds, setIntervalSeconds] = useState("5");
   const [intervalCount, setIntervalCount] = useState("4");
@@ -381,33 +385,22 @@ export function RemoteConsole() {
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="flex flex-col">
-          <div className="relative bg-black">
-            {/* Live view is a same-origin MJPEG stream from the local camera session. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              key={liveNonce}
-              src={`/api/liveview?session=${liveNonce}`}
-              alt="Camera live view"
-              className="aspect-[16/9] w-full object-contain"
-              onClick={(event) => {
-                if (!canTouchAf) return;
-                const box = event.currentTarget.getBoundingClientRect();
-                const x = ((event.clientX - box.left) / box.width) * 100;
-                const y = ((event.clientY - box.top) / box.height) * 100;
-                void run("touch", () => post("/api/touch-af", { x, y }));
-              }}
-            />
-            {canTouchAf ? (
-              <div className="absolute right-3 bottom-3 rounded-full bg-black/55 px-3 py-1 text-xs text-foreground">
-                Tap to focus
-              </div>
-            ) : null}
-            {status.recording ? (
-              <div className="absolute top-3 left-3 rounded-full bg-record px-3 py-1 text-xs tracking-wide">
-                REC {status.recordingSeconds}s
-              </div>
-            ) : null}
-          </div>
+          <LiveViewStage
+            key={liveNonce}
+            src={`/api/liveview?session=${liveNonce}`}
+            canTouchAf={canTouchAf}
+            recording={status.recording}
+            recordingSeconds={status.recordingSeconds}
+            gridOn={gridOn}
+            highlightsOn={highlightsOn}
+            onToggleGrid={() => setGridOn((value) => !value)}
+            onToggleHighlights={() => setHighlightsOn((value) => !value)}
+            onTouchFocus={(x, y) => void run("touch", () => post("/api/touch-af", { x, y }))}
+            canReview={Boolean(latest)}
+            onReview={() => {
+              if (latest) setReviewId(latest.id);
+            }}
+          />
 
           <div className="grid grid-cols-3 gap-2 border-t border-border px-4 py-3 text-center font-mono text-sm sm:grid-cols-6">
             <Readout label="Mode" value={status.exposureMode} />
@@ -481,7 +474,11 @@ export function RemoteConsole() {
                   void run("capture", async () => {
                     const next = await post("/api/capture");
                     const latestShot = next.captures[0];
-                    if (latestShot) downloadStill(latestShot.id, latestShot.savedName);
+                    if (latestShot) {
+                      downloadStill(latestShot.id, latestShot.savedName);
+                      setSelected(latestShot.id);
+                      setReviewId(latestShot.id);
+                    }
                     return next;
                   }).finally(() => setCountdown(null));
                 }}
@@ -945,6 +942,17 @@ export function RemoteConsole() {
           ) : null}
         </aside>
       </div>
+      {reviewId ? (
+        <StillReview
+          src={`/api/captures/${encodeURIComponent(reviewId)}`}
+          name={status.captures.find((item) => item.id === reviewId)?.savedName ?? "Saved still"}
+          onClose={() => setReviewId(null)}
+          onDownload={() => {
+            const capture = status.captures.find((item) => item.id === reviewId);
+            if (capture) downloadStill(capture.id, capture.savedName);
+          }}
+        />
+      ) : null}
     </main>
   );
 }

@@ -13,14 +13,15 @@ The A7R III does not use Sony's current Camera Remote SDK. That SDK starts at la
 On a computer that has joined the camera network, the app can:
 
 - Find the camera and start remote shooting mode
-- Show live view
+- Show live view, with a histogram drawn from the live-view JPEG
+- Turn a rule-of-thirds grid and a highlight warning on or off over that live view
 - Half-press to focus, then take a still
 - Start and stop movie recording
 - Change exposure mode, shutter speed, aperture, ISO, white balance, color temperature, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, movie file format, and program shift when the body offers those controls
 - Tap the live view to set a focus point when the camera lists touch AF
 - Zoom in and out when the body lists `actZoom` and a power-zoom lens is reporting its position
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
-- Save the postview JPEG from each single remote still to this computer, and keep that preview in the session strip
+- Save the postview JPEG from each single remote still to this computer, keep that preview in the session strip, and open the last saved still full screen
 - Run an interval timer that repeats the remote shutter while Ctrl w/ Smartphone stays open
 - Save the listed camera settings as a named preset, such as Photo or Video, apply that set with one click, overwrite it, or delete it
 - Copy pictures from the card when the camera is in Send to Smartphone
@@ -67,7 +68,7 @@ Run the unit tests, check the screen snapshots, and build the debug APK:
 bash android/scripts/test-and-apk.sh
 ```
 
-The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing. Save a Photo or Video preset on the simulator and apply it with one click.
+The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing. Save a Photo or Video preset on the simulator and apply it with one click. The live view shows a histogram from the simulator JPEG. Grid and Highlights turn those overlays on. After a still, Review last still opens the saved picture full screen.
 
 The installable debug APK for this release is `alpha-remote-v0.2.apk` on the GitHub release.
 
@@ -115,7 +116,7 @@ npm run lint
 
 ## Notes
 
-- A single remote still is written on the camera card. The camera also returns a postview JPEG. The web remote downloads that JPEG, and the Android app saves it to Pictures/Alpha Remote. If the body lists `setPostviewImageSize`, the app asks for Original, or for 2M when Original is not listed. This generation often omits that command, and then the app saves whatever postview the camera returns. The ARW original stays on the card. To copy a card file, use Send to Smartphone and picture transfer.
+- A single remote still is written on the camera card. The camera also returns a postview JPEG. The web remote downloads that JPEG, and the Android app saves it to Pictures/Alpha Remote. Both remotes can open that last saved still full screen. The histogram, grid, and highlight warning are drawn from the live-view JPEG. They are not camera menu overlays. If the body lists `setPostviewImageSize`, the app asks for Original, or for 2M when Original is not listed. This generation often omits that command, and then the app saves whatever postview the camera returns. The ARW original stays on the card. To copy a card file, use Send to Smartphone and picture transfer.
 - Remote shooting cannot list the card. Transfer cannot run live view or fire the shutter.
 - Only local camera addresses are accepted, so the app cannot be pointed at an arbitrary website.
 - Firmware 3.10 is the last A7R III system software Sony published. Remote control is built into that firmware; the old PlayMemories camera app is not required.

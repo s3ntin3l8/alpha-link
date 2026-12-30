@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import java.io.ByteArrayOutputStream
+import kotlin.math.hypot
 import kotlin.math.sin
 
 class Simulator {
@@ -108,12 +109,7 @@ class Simulator {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val t = (System.currentTimeMillis() - startedAt) / 1000f
-        paint.color = Color.rgb(36, 52, 92)
-        canvas.drawRect(0f, 0f, width.toFloat(), 210f, paint)
-        paint.color = Color.rgb(255, 214, 140)
-        canvas.drawCircle(470f + sin(t * 0.15f) * 18f, 78f, 26f, paint)
-        paint.color = Color.rgb(28, 46, 52)
-        canvas.drawRect(0f, 210f, width.toFloat(), height.toFloat(), paint)
+        paintSimulatorScene(bitmap, t)
         paint.color = if (status.focusStatus == "Focused") Color.rgb(120, 220, 120) else Color.rgb(230, 210, 90)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 3f
@@ -140,6 +136,51 @@ class Simulator {
         bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out)
         bitmap.recycle()
         return out.toByteArray()
+    }
+
+    private fun paintSimulatorScene(bitmap: Bitmap, t: Float) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        val sunX = 470f + sin(t * 0.15f) * 18f
+        val sunY = 78f
+        val horizon = height * 210f / 360f
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val color = if (y < horizon) {
+                    val haze = y / horizon
+                    var r = 28f + haze * 70f
+                    var g = 42f + haze * 48f
+                    var b = 78f + haze * 20f
+                    val d = hypot(x - sunX, y - sunY)
+                    if (d < 28f) {
+                        r = 255f
+                        g = 255f
+                        b = 250f
+                    } else if (d < 70f) {
+                        val glow = 1f - (d - 28f) / 42f
+                        r += glow * 90f
+                        g += glow * 50f
+                        b += glow * 10f
+                    }
+                    Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), b.toInt().coerceIn(0, 255))
+                } else {
+                    val ridge = horizon + sin(x * 0.02f + t * 0.2f) * 10f + sin(x * 0.007f) * 16f
+                    if (y < ridge) {
+                        Color.rgb(36, 48, 42)
+                    } else {
+                        val water = sin(x * 0.08f + t * 1.4f + y * 0.04f) * 8f
+                        Color.rgb(
+                            (18f + water).toInt().coerceIn(0, 255),
+                            (46f + water).toInt().coerceIn(0, 255),
+                            (58f + water * 0.4f).toInt().coerceIn(0, 255),
+                        )
+                    }
+                }
+                pixels[y * width + x] = color
+            }
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
     }
 
     fun set(key: String, value: String) {

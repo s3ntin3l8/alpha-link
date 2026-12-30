@@ -110,8 +110,8 @@ function renderFrame(state: SimState, captured = false): Buffer {
         const d = Math.hypot(x - sunX, y - sunY);
         if (d < 28) {
           r = 255;
-          g = 214;
-          b = 140;
+          g = 255;
+          b = 250;
         } else if (d < 70) {
           const glow = 1 - (d - 28) / 42;
           r += glow * 90;

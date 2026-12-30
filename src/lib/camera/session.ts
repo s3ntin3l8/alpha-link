@@ -1,6 +1,7 @@
 import { takeLiveviewPackets } from "./liveview";
 import { discoverCamera, SonyCameraError, type SonyClient } from "./sony";
 import { createSimulator, createTransferSimulator, type Simulator, type TransferSimulator } from "./simulator";
+import type { TransferSize } from "./didl";
 import {
   endPush,
   fetchTransferFile,
@@ -8,6 +9,7 @@ import {
   publicCardItems,
   refreshTransfer,
   TRANSFER_NOTE,
+  transferUrl,
   type TransferSession,
 } from "./transfer";
 import {
@@ -797,7 +799,7 @@ export async function reloadCard() {
   return publicStatus();
 }
 
-export async function getCardFile(id: string, size: "thumb" | "original") {
+export async function getCardFile(id: string, size: "thumb" | TransferSize) {
   const s = session();
   if (s.transferSimulator) {
     const file = s.transferSimulator.getFile(id, size);
@@ -807,9 +809,13 @@ export async function getCardFile(id: string, size: "thumb" | "original") {
   if (!s.transfer) return null;
   const item = s.transfer.items.find((entry) => entry.id === id);
   if (!item) return null;
-  const url = size === "thumb" ? item.thumbnailUrl || item.originalUrl : item.originalUrl;
+  const url = size === "thumb" ? item.thumbnailUrl || item.originalUrl : transferUrl(item, size);
+  if (!url) {
+    const label = size === "2m" ? "2M" : size === "vga" ? "VGA" : "Original";
+    throw new Error(`The camera did not list a ${label} copy of ${item.savedName}. This transfer service cannot ask the camera to make that size.`);
+  }
   const file = await fetchTransferFile(s.transfer, url);
-  if (size === "original") s.transfer.saved += 1;
+  if (size !== "thumb") s.transfer.saved += 1;
   return { ...file, name: item.savedName };
 }
 

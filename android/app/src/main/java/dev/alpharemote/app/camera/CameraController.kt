@@ -186,13 +186,21 @@ class CameraController(private val context: Context) {
         _status.value.copy(cardItems = items, error = null)
     }
 
-    suspend fun downloadCardItems(ids: List<String>) = mutate(showBusy = true) {
+    suspend fun downloadCardItems(ids: List<String>, size: String = "original") = mutate(showBusy = true) {
         val wanted = ids.toSet()
         simulator?.takeIf { _status.value.transfer }?.let { sim ->
             val items = sim.cardItems().map { item ->
                 if (item.id !in wanted) item
                 else {
-                    val bytes = item.thumbnail ?: sim.frame(captured = true)
+                    val bytes = if (item.kind == "movie") {
+                        item.thumbnail ?: sim.frame(captured = true)
+                    } else {
+                        when (size) {
+                            "2m" -> sim.frame(captured = true, width = 1732, height = 1155)
+                            "vga" -> sim.frame(captured = true, width = 640, height = 427)
+                            else -> sim.frame(captured = true, width = 2400, height = 1600)
+                        }
+                    }
                     TransferStore.save(context, item.savedName, if (item.kind == "movie") "video/mp4" else "image/jpeg", bytes)
                     item.copy(saved = true)
                 }
@@ -204,7 +212,9 @@ class CameraController(private val context: Context) {
         val items = session.items.map { item ->
             if (item.id !in wanted) item
             else {
-                val (bytes, type) = client.fetch(session, item.originalUrl)
+                val url = item.urlFor(size)
+                    ?: error("The camera did not list a ${if (size == "2m") "2M" else if (size == "vga") "VGA" else "Original"} copy of ${item.savedName}. This transfer service cannot ask the camera to make that size.")
+                val (bytes, type) = client.fetch(session, url)
                 TransferStore.save(context, item.savedName, type, bytes)
                 session.saved += 1
                 item.copy(saved = true)

@@ -92,20 +92,20 @@ fun RemoteApp(viewModel: RemoteViewModel) {
         if (granted) scanningQr = true
         else viewModel.reportLinkError("Camera access is needed to scan the QR code.")
     }
-    var pendingDownload by remember { mutableStateOf<List<String>?>(null) }
+    var pendingDownload by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val ids = pendingDownload
+        val pending = pendingDownload
         pendingDownload = null
-        if (granted && ids != null) viewModel.downloadCardItems(ids)
+        if (granted && pending != null) viewModel.downloadCardItems(pending.first, pending.second)
         else if (!granted) viewModel.reportError("Storage access is needed to save pictures on this Android version.")
     }
-    val downloadCardItems = { ids: List<String> ->
+    val downloadCardItems = { ids: List<String>, size: String ->
         if (ids.isNotEmpty()) {
             if (android.os.Build.VERSION.SDK_INT <= 28) {
-                pendingDownload = ids
+                pendingDownload = ids to size
                 storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             } else {
-                viewModel.downloadCardItems(ids)
+                viewModel.downloadCardItems(ids, size)
             }
         }
     }

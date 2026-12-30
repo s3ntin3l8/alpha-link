@@ -43,9 +43,10 @@ internal fun TransferScreen(
     status: CameraStatus,
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
-    onDownload: (List<String>) -> Unit,
+    onDownload: (List<String>, String) -> Unit,
 ) {
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var size by remember { mutableStateOf("original") }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -101,14 +102,30 @@ internal fun TransferScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
+            Text("Transfer size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("original" to "Original", "2m" to "2M", "vga" to "VGA").forEach { (value, label) ->
+                    if (size == value) {
+                        Button(onClick = { size = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { size = value }, modifier = Modifier.weight(1f)) { Text(label) }
+                    }
+                }
+            }
+            Text(
+                "Original keeps the largest JPEG the camera lists. 2M is a listed copy of about 2 megapixels. VGA is a listed copy of about 640×480. Movies ignore this choice. The app saves the camera file and does not resize it.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { onDownload(selected.toList()) },
+                    onClick = { onDownload(selected.toList(), size) },
                     enabled = !status.busy && selected.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 ) { Text(if (status.busy) "Saving…" else "Save ${selected.size}") }
                 OutlinedButton(
-                    onClick = { onDownload(status.cardItems.map { it.id }) },
+                    onClick = { onDownload(status.cardItems.map { it.id }, size) },
                     enabled = !status.busy && status.cardItems.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 ) { Text("Save all") }

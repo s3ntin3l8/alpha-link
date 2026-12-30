@@ -6,6 +6,8 @@ import {
   parseBrowseResponse,
   pickOriginal,
   pickThumbnail,
+  pickTransferSize,
+  type TransferSize,
   transferEndEnvelope,
   transferStartEnvelope,
   type TransferObject,
@@ -14,7 +16,7 @@ import { assertCameraUrl, isPrivateCameraHost } from "./network";
 
 export const TRANSFER_PORT = 64321;
 export const TRANSFER_NOTE =
-  "The A7R III does not list card images on the remote shooting API. Put the camera in Send to Smartphone, then connect again. RAW files arrive as JPEG.";
+  "The A7R III does not list card images on the remote shooting API. Put the camera in Send to Smartphone, then connect again. RAW files arrive as JPEG. This transfer service has no command that sets Original, 2M, or VGA. The size choice downloads the matching JPEG the camera lists, and the app does not resize it.";
 
 const DESCRIPTION_PATHS = ["/DmsDescPush.xml", "/DmsDesc.xml", "/dms/ddd.xml", "/DDD.xml"];
 const ROOTS = ["PushRoot", "PhotoRoot", "0"];
@@ -30,7 +32,15 @@ export type CardItem = {
   savedName: string;
   thumbnailUrl: string | null;
   originalUrl: string;
+  twoMegUrl: string | null;
+  vgaUrl: string | null;
 };
+
+export function transferUrl(item: CardItem, size: TransferSize): string | null {
+  if (size === "2m") return item.twoMegUrl;
+  if (size === "vga") return item.vgaUrl;
+  return item.originalUrl;
+}
 
 export type TransferSession = {
   host: string;
@@ -103,6 +113,8 @@ function toCardItem(item: TransferObject): CardItem | null {
   const original = pickOriginal(item);
   if (!original) return null;
   const thumbnail = pickThumbnail(item);
+  const twoMeg = item.kind === "movie" ? original : pickTransferSize(item, "2m");
+  const vga = item.kind === "movie" ? original : pickTransferSize(item, "vga");
   return {
     id: item.id,
     title: item.title,
@@ -111,6 +123,8 @@ function toCardItem(item: TransferObject): CardItem | null {
     savedName: downloadName(item, original),
     thumbnailUrl: thumbnail?.url ?? original.url,
     originalUrl: original.url,
+    twoMegUrl: twoMeg?.url ?? null,
+    vgaUrl: vga?.url ?? null,
   };
 }
 

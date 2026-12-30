@@ -17,7 +17,17 @@ data class CardItem(
     val originalUrl: String,
     val thumbnail: ByteArray? = null,
     val saved: Boolean = false,
-)
+    val twoMegUrl: String? = null,
+    val vgaUrl: String? = null,
+) {
+    fun urlFor(size: String): String? {
+        return when (size) {
+            "2m" -> twoMegUrl
+            "vga" -> vgaUrl
+            else -> originalUrl
+        }
+    }
+}
 
 data class TransferSession(
     val host: String,
@@ -179,6 +189,10 @@ class TransferClient(
         assertCameraUrl(original.url, host)
         val thumbnail = DidlParser.pickThumbnail(item)
         thumbnail?.url?.let { assertCameraUrl(it, host) }
+        val twoMeg = if (item.kind == "movie") original else DidlParser.pickTransferSize(item, "2m")
+        val vga = if (item.kind == "movie") original else DidlParser.pickTransferSize(item, "vga")
+        twoMeg?.url?.let { assertCameraUrl(it, host) }
+        vga?.url?.let { assertCameraUrl(it, host) }
         return CardItem(
             id = item.id,
             title = item.title,
@@ -187,6 +201,8 @@ class TransferClient(
             savedName = DidlParser.downloadName(item, original),
             thumbnailUrl = thumbnail?.url ?: original.url,
             originalUrl = original.url,
+            twoMegUrl = twoMeg?.url,
+            vgaUrl = vga?.url,
         )
     }
 
@@ -219,7 +235,7 @@ class TransferClient(
     companion object {
         const val TRANSFER_PORT = 64321
         const val TRANSFER_NOTE =
-            "The A7R III does not list card images on the remote shooting API. Put the camera in Send to Smartphone, then connect again. RAW files arrive as JPEG."
+            "The A7R III does not list card images on the remote shooting API. Put the camera in Send to Smartphone, then connect again. RAW files arrive as JPEG. This transfer service has no command that sets Original, 2M, or VGA. The size choice downloads the matching JPEG the camera lists, and the app does not resize it."
         private val XML = "text/xml; charset=utf-8".toMediaType()
         private val DESCRIPTION_PATHS = listOf("/DmsDescPush.xml", "/DmsDesc.xml", "/dms/ddd.xml", "/DDD.xml")
         private val ROOTS = listOf("PushRoot", "PhotoRoot", "0")

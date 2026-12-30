@@ -8,6 +8,7 @@ import {
   parseBrowseResponse,
   pickOriginal,
   pickThumbnail,
+  pickTransferSize,
 } from "../src/lib/camera/didl.ts";
 import { fetchTransferFile, openTransfer } from "../src/lib/camera/transfer.ts";
 
@@ -74,6 +75,28 @@ test("DIDL browse keeps folders, stills, and movies, and saves RAW as JPEG", () 
   assert.equal(downloadName(raw, pickOriginal(raw)), "DSC00043.JPG");
   assert.equal(movie.kind, "movie");
   assert.equal(pickOriginal(movie)?.url, "http://127.0.0.1:9/C0006.MP4");
+  assert.equal(pickTransferSize(raw, "original")?.url, "http://127.0.0.1:9/LRG_DSC00043.JPG");
+  assert.equal(pickTransferSize(raw, "2m"), null);
+  assert.equal(pickTransferSize(raw, "vga"), null);
+  assert.equal(downloadName(raw, pickTransferSize(raw, "original")), "DSC00043.JPG");
+});
+
+test("transfer size picks the listed original, 2M, and VGA copies", () => {
+  const xml = `<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+  <s:Body>
+    <u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">
+      <Result>&lt;DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"&gt;&lt;item id="still-2" parentID="PhotoRoot"&gt;&lt;dc:title&gt;DSC00044.ARW&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.imageItem.photo&lt;/upnp:class&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN" resolution="160x107"&gt;http://127.0.0.1:9/TN_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_SM" resolution="640x427"&gt;http://127.0.0.1:9/SM_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG" resolution="1920x1280"&gt;http://127.0.0.1:9/LRG_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:*" size="8000000" resolution="7952x5304"&gt;http://127.0.0.1:9/ORG_DSC00044.JPG&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</Result>
+      <NumberReturned>1</NumberReturned>
+      <TotalMatches>1</TotalMatches>
+    </u:BrowseResponse>
+  </s:Body>
+</s:Envelope>`;
+  const item = parseBrowseResponse(xml).items[0];
+  assert.equal(pickTransferSize(item, "original")?.url, "http://127.0.0.1:9/ORG_DSC00044.JPG");
+  assert.equal(pickTransferSize(item, "2m")?.url, "http://127.0.0.1:9/LRG_DSC00044.JPG");
+  assert.equal(pickTransferSize(item, "vga")?.url, "http://127.0.0.1:9/SM_DSC00044.JPG");
+  assert.equal(downloadName(item, pickTransferSize(item, "2m")), "DSC00044.JPG");
 });
 
 test("transfer client lists PhotoRoot and refuses a foreign download host", async () => {

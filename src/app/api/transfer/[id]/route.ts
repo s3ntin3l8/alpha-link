@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { isTransferSize } from "@/lib/camera/didl";
 import { getCardFile } from "@/lib/camera/session";
 
 export async function GET(
@@ -7,13 +8,14 @@ export async function GET(
 ) {
   await connection();
   const { id } = await context.params;
-  const size = new URL(request.url).searchParams.get("size") === "thumb" ? "thumb" : "original";
+  const requested = new URL(request.url).searchParams.get("size");
+  const size = requested === "thumb" ? "thumb" : isTransferSize(requested) ? requested : "original";
   try {
     const file = await getCardFile(decodeURIComponent(id), size);
     if (!file) {
       return Response.json({ error: "That picture is not on the open card listing." }, { status: 404 });
     }
-    const download = size === "original";
+    const download = size !== "thumb";
     return new Response(new Uint8Array(file.bytes), {
       headers: {
         "Content-Type": file.contentType,

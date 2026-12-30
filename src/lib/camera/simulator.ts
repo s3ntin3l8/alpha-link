@@ -169,6 +169,21 @@ function renderFrame(state: SimState, captured = false): Buffer {
   return encode({ data, width: WIDTH, height: HEIGHT }, 72).data;
 }
 
+function simulatorJpeg(width: number, height: number, label: string): Buffer {
+  const data = Buffer.alloc(width * height * 4);
+  const tone = label === "VGA" ? 70 : label === "2M" ? 110 : label === "TN" ? 40 : 150;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      data[i] = 36;
+      data[i + 1] = tone;
+      data[i + 2] = 92;
+      data[i + 3] = 255;
+    }
+  }
+  return Buffer.from(encode({ data, width, height }, 72).data);
+}
+
 export function createSimulator() {
   const status = emptyStatus();
   status.connected = true;
@@ -368,10 +383,10 @@ export function createTransferSimulator() {
   status.liveview = false;
   status.transferRoot = "PhotoRoot";
   status.transferNote =
-    "Simulator card. The real A7R III lists pictures only after Send to Smartphone is open on the body.";
+    "Simulator card. Original, 2M, and VGA here are generated files of different sizes. The real A7R III lists pictures only after Send to Smartphone is open on the body.";
 
   const paint = createSimulator();
-  const files = new Map<string, { thumb: Buffer; original: Buffer; mime: string }>();
+  const files = new Map<string, { thumb: Buffer; original: Buffer; twoMeg: Buffer; vga: Buffer; mime: string }>();
   const items: TransferSimulatorItem[] = [
     "DSC00041.JPG",
     "DSC00042.JPG",
@@ -381,11 +396,14 @@ export function createTransferSimulator() {
     "C0006.MP4",
   ].map((title, index) => {
     const id = `sim-${index + 1}`;
-    const original = paint.nextFrame();
+    const movie = title.endsWith(".MP4");
+    const original = movie ? paint.nextFrame() : simulatorJpeg(2400, 1600, "ORIGINAL");
     files.set(id, {
-      thumb: original,
+      thumb: movie ? original : simulatorJpeg(160, 107, "TN"),
       original,
-      mime: title.endsWith(".MP4") ? "video/mp4" : "image/jpeg",
+      twoMeg: movie ? original : simulatorJpeg(1732, 1155, "2M"),
+      vga: movie ? original : simulatorJpeg(640, 427, "VGA"),
+      mime: movie ? "video/mp4" : "image/jpeg",
     });
     return {
       id,
@@ -400,11 +418,12 @@ export function createTransferSimulator() {
   return {
     status: () => status,
     items: () => items,
-    getFile: (id: string, size: "thumb" | "original") => {
+    getFile: (id: string, size: "thumb" | "original" | "2m" | "vga") => {
       const file = files.get(id);
       if (!file) return null;
+      const bytes = size === "thumb" ? file.thumb : size === "2m" ? file.twoMeg : size === "vga" ? file.vga : file.original;
       return {
-        bytes: size === "thumb" ? file.thumb : file.original,
+        bytes,
         contentType: size === "thumb" ? "image/jpeg" : file.mime,
         name: items.find((item) => item.id === id)?.savedName ?? id,
       };

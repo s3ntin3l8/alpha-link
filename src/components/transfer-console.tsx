@@ -5,8 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CameraStatus } from "@/lib/camera/types";
 
-async function saveFile(id: string, name: string) {
-  const response = await fetch(`/api/transfer/${encodeURIComponent(id)}?size=original`, { cache: "no-store" });
+type TransferSize = "original" | "2m" | "vga";
+
+async function saveFile(id: string, name: string, size: TransferSize) {
+  const response = await fetch(`/api/transfer/${encodeURIComponent(id)}?size=${size}`, { cache: "no-store" });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(payload?.error || `Could not download ${name}.`);
@@ -33,6 +35,7 @@ export function TransferConsole({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
+  const [size, setSize] = useState<TransferSize>("original");
   const chosen = useMemo(
     () => status.cardItems.filter((item) => selected.includes(item.id)),
     [selected, status.cardItems],
@@ -49,7 +52,7 @@ export function TransferConsole({
     setError(null);
     try {
       for (const item of items) {
-        await saveFile(item.id, item.savedName);
+        await saveFile(item.id, item.savedName, size);
         setSaved((current) => (current.includes(item.id) ? current : [...current, item.id]));
       }
     } catch (err) {
@@ -99,6 +102,28 @@ export function TransferConsole({
           {status.transferNote ||
             "Pictures come from the camera over Send to Smartphone. RAW files are converted to JPEG by the body."}
         </p>
+        <div className="grid gap-2">
+          <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Transfer size</p>
+          <div className="flex flex-wrap gap-2">
+            {([
+              ["original", "Original"],
+              ["2m", "2M"],
+              ["vga", "VGA"],
+            ] as const).map(([value, label]) => (
+              <Button
+                key={value}
+                variant={size === value ? "default" : "outline"}
+                className={size === value ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border-border bg-transparent text-foreground hover:bg-muted"}
+                onClick={() => setSize(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <p className="max-w-3xl text-xs leading-5 text-subtle">
+            Original keeps the largest JPEG the camera lists. 2M is a listed copy of about 2 megapixels. VGA is a listed copy of about 640×480. Movies ignore this choice. The app saves the camera file and does not resize it.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button
             className="bg-primary text-primary-foreground hover:bg-primary/90"

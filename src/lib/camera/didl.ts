@@ -180,9 +180,56 @@ function thumbnailScore(resource: TransferResource): number {
   return 1;
 }
 
+export type TransferSize = "original" | "2m" | "vga";
+
+export function isTransferSize(value: string | null): value is TransferSize {
+  return value === "original" || value === "2m" || value === "vga";
+}
+
+function isThumbnail(resource: TransferResource): boolean {
+  const info = profile(resource);
+  return info.includes("JPEG_TN") || /\/TN[_-]/i.test(resource.url);
+}
+
+function isSmallCopy(resource: TransferResource): boolean {
+  const info = profile(resource);
+  return info.includes("JPEG_SM") || /\/SM[_-]/i.test(resource.url);
+}
+
+function stillCopies(item: TransferObject): TransferResource[] {
+  return item.resources.filter((resource) => !/video\//i.test(resource.protocolInfo) && !isThumbnail(resource));
+}
+
 export function pickOriginal(item: TransferObject): TransferResource | null {
   if (item.resources.length === 0) return null;
   return [...item.resources].sort((a, b) => originalScore(b) - originalScore(a))[0] ?? null;
+}
+
+export function pickTransferSize(item: TransferObject, size: TransferSize): TransferResource | null {
+  if (item.kind === "movie") return pickOriginal(item);
+  if (size === "original") return pickOriginal(item);
+
+  const copies = stillCopies(item);
+  const measured = copies.filter((resource) => area(resource) > 0);
+  if (size === "vga") {
+    const vga = measured
+      .filter((resource) => {
+        const pixels = area(resource);
+        return pixels >= 200 * 150 && pixels <= Math.round(640 * 480 * 1.35);
+      })
+      .sort((a, b) => Math.abs(area(a) - 640 * 480) - Math.abs(area(b) - 640 * 480))[0];
+    if (vga) return vga;
+    if (measured.length > 0) return null;
+    return copies.find((resource) => isSmallCopy(resource)) ?? null;
+  }
+
+  const twoMeg = measured
+    .filter((resource) => {
+      const pixels = area(resource);
+      return pixels >= 1_200_000 && pixels <= 2_800_000;
+    })
+    .sort((a, b) => Math.abs(area(a) - 1920 * 1080) - Math.abs(area(b) - 1920 * 1080))[0];
+  return twoMeg ?? null;
 }
 
 export function pickThumbnail(item: TransferObject): TransferResource | null {

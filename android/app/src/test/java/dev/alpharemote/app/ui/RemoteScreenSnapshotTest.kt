@@ -47,7 +47,7 @@ class RemoteScreenSnapshotTest {
                     status = previewStatus().copy(
                         transfer = true,
                         cameraStatus = "Transfer",
-                        transferNote = "Simulator card. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
+                        transferNote = "Simulator card. Original, 2M, and VGA here are generated files of different sizes. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
                         cardItems = listOf(
                             CardItem("sim-1", "DSC00041.JPG", "2024-06-12T09:00:00", "still", "DSC00041.JPG", null, "simulator://DSC00041.JPG", previewFrame()),
                             CardItem("sim-2", "DSC00043.ARW", "2024-06-12T09:02:00", "still", "DSC00043.JPG", null, "simulator://DSC00043.ARW", previewFrame()),
@@ -56,7 +56,7 @@ class RemoteScreenSnapshotTest {
                     ),
                     onDisconnect = {},
                     onRefresh = {},
-                    onDownload = {},
+                    onDownload = { _, _ -> },
                 )
             }
         }

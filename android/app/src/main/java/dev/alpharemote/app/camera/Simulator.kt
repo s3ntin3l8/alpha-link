@@ -66,6 +66,8 @@ class Simulator {
             thumbnailUrl = null,
             originalUrl = "simulator://$title",
             thumbnail = null,
+            twoMegUrl = "simulator://$title?size=2m",
+            vgaUrl = "simulator://$title?size=vga",
         )
     }
 
@@ -78,7 +80,7 @@ class Simulator {
             transfer = true,
             cameraStatus = "Transfer",
             cardItems = cardItems(),
-            transferNote = "Simulator card. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
+            transferNote = "Simulator card. Original, 2M, and VGA here are generated files of different sizes. The real A7R III lists pictures only after Send to Smartphone is open on the body.",
         )
     }
 
@@ -93,9 +95,7 @@ class Simulator {
         return status.copy(captures = captures.toList())
     }
 
-    fun frame(captured: Boolean = false): ByteArray {
-        val width = 640
-        val height = 360
+    fun frame(captured: Boolean = false, width: Int = 640, height: Int = 360): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

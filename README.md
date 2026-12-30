@@ -26,7 +26,7 @@ A simulator is included so the screen can be tried without the camera. It is lab
 
 ## What this does not replace yet
 
-The A7R III does not offer card listing or download on the remote shooting API used by Ctrl w/ Smartphone. `getContentList`, `setCameraFunction`, and the later Camera Remote SDK are not available on this body. Transfer uses the camera's Send to Smartphone service instead, the same UPnP listing Imaging Edge Mobile uses. That path returns JPEG, including a JPEG stand-in when the card file is RAW. It does not download the ARW original. Background transfer is not in this version.
+The A7R III does not offer card listing or download on the remote shooting API used by Ctrl w/ Smartphone. `getContentList`, `setCameraFunction`, and the later Camera Remote SDK are not available on this body. Transfer uses the camera's Send to Smartphone service instead, the same UPnP listing Imaging Edge Mobile uses. That path returns JPEG, including a JPEG stand-in when the card file is RAW. It does not download the ARW original. Original, 2M, and VGA choose among the JPEG copies the camera lists. They do not send a size command, because this transfer service does not offer one. Background transfer is not in this version.
 
 The Android app can join the camera Wi-Fi from the QR code or by touching the phone to the N mark. Location tagging is in the Android app, because the camera receives that over Bluetooth.
 
@@ -40,9 +40,11 @@ To copy pictures already on the card:
 2. MENU → Network → Send to Smartphone Func → Send to Smartphone.
 3. Choose Select on Smartphone to list the card, or select pictures on the body.
 4. Join the DIRECT- Wi-Fi shown on the camera. The address is usually still `192.168.122.1`, on the transfer service at port `64321`.
-5. Choose **Transfer pictures from the card**. Save selected pictures or save all.
+5. Choose **Transfer pictures from the card**. Choose Original, 2M, or VGA, then save selected pictures or save all.
 
-On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On the computer, the browser downloads them. This transfer path has not been checked against a live A7R III in this build.
+Sony documents those three Send to Smartphone sizes, and says the choice is made in the Sony phone app. The A7R III transfer service used here lists JPEG copies. It does not expose a command that sets the size. Original downloads the largest JPEG the camera lists. 2M downloads a listed copy of about 2 megapixels when the listing includes that resolution. VGA downloads a listed copy of about 640×480, or the camera's small JPEG copy when that listing has no resolution. If the camera did not list the chosen size, the save stops and says so. The app does not resize the downloaded file. RAW still arrives as JPEG. Movies ignore the size choice.
+
+On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On the computer, the browser downloads them. This transfer path, including which sizes a live A7R III lists, has not been checked against the camera in this build.
 
 ## Android
 

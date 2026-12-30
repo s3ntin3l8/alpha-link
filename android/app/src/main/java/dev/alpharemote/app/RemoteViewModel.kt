@@ -38,7 +38,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun connectSimulator() = launch { controller.connectSimulator() }
     fun connectTransferSimulator() = launch { controller.connectTransferSimulator() }
     fun refreshCard() = launch { controller.refreshCard() }
-    fun downloadCardItems(ids: List<String>) = launch { controller.downloadCardItems(ids) }
+    fun downloadCardItems(ids: List<String>, size: String = "original") = launch { controller.downloadCardItems(ids, size) }
     fun disconnect() = launch {
         wifi.release()
         controller.useNetwork(null)

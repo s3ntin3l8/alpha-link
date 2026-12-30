@@ -31,6 +31,31 @@ class DidlParserTest {
         assertEquals("DSC00043.JPG", DidlParser.downloadName(raw, DidlParser.pickOriginal(raw)))
         assertEquals("movie", page.items[1].kind)
         assertEquals("http://192.168.122.1:60151/C0006.MP4", DidlParser.pickOriginal(page.items[1])?.url)
+        assertEquals("http://192.168.122.1:60151/LRG_DSC00043.JPG", DidlParser.pickTransferSize(raw, "original")?.url)
+        assertEquals(null, DidlParser.pickTransferSize(raw, "2m"))
+        assertEquals(null, DidlParser.pickTransferSize(raw, "vga"))
+        assertEquals("DSC00043.JPG", DidlParser.downloadName(raw, DidlParser.pickTransferSize(raw, "original")))
+    }
+
+    @Test
+    fun picksListedOriginalTwoMegAndVgaCopies() {
+        val xml = """
+            <?xml version="1.0"?>
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body>
+                <u:BrowseResponse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">
+                  <Result>&lt;DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"&gt;&lt;item id="still-2" parentID="PhotoRoot"&gt;&lt;dc:title&gt;DSC00044.ARW&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.imageItem.photo&lt;/upnp:class&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN" resolution="160x107"&gt;http://192.168.122.1:60151/TN_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_SM" resolution="640x427"&gt;http://192.168.122.1:60151/SM_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_LRG" resolution="1920x1280"&gt;http://192.168.122.1:60151/LRG_DSC00044.JPG&lt;/res&gt;&lt;res protocolInfo="http-get:*:image/jpeg:*" size="8000000" resolution="7952x5304"&gt;http://192.168.122.1:60151/ORG_DSC00044.JPG&lt;/res&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</Result>
+                  <NumberReturned>1</NumberReturned>
+                  <TotalMatches>1</TotalMatches>
+                </u:BrowseResponse>
+              </s:Body>
+            </s:Envelope>
+        """.trimIndent()
+        val item = DidlParser.parseBrowseResponse(xml).items[0]
+        assertEquals("http://192.168.122.1:60151/ORG_DSC00044.JPG", DidlParser.pickTransferSize(item, "original")?.url)
+        assertEquals("http://192.168.122.1:60151/LRG_DSC00044.JPG", DidlParser.pickTransferSize(item, "2m")?.url)
+        assertEquals("http://192.168.122.1:60151/SM_DSC00044.JPG", DidlParser.pickTransferSize(item, "vga")?.url)
+        assertEquals("DSC00044.JPG", DidlParser.downloadName(item, DidlParser.pickTransferSize(item, "vga")))
     }
 
     @Test

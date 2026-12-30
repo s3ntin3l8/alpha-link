@@ -96,6 +96,35 @@ object DidlParser {
         return item.resources.maxByOrNull { originalScore(it) }
     }
 
+    fun pickTransferSize(item: TransferObject, size: String): TransferResource? {
+        if (item.kind == "movie" || size == "original") return pickOriginal(item)
+        val copies = item.resources.filter { resource ->
+            !resource.protocolInfo.contains("video/", ignoreCase = true) && !isThumbnail(resource)
+        }
+        val measured = copies.filter { area(it) > 0 }
+        if (size == "vga") {
+            val vga = measured
+                .filter { area(it) in (200L * 150L)..(640L * 480L * 135L / 100L) }
+                .minByOrNull { kotlin.math.abs(area(it) - 640L * 480L) }
+            if (vga != null) return vga
+            if (measured.isNotEmpty()) return null
+            return copies.firstOrNull { isSmallCopy(it) }
+        }
+        return measured
+            .filter { area(it) in 1_200_000L..2_800_000L }
+            .minByOrNull { kotlin.math.abs(area(it) - 1920L * 1080L) }
+    }
+
+    private fun isThumbnail(resource: TransferResource): Boolean {
+        return resource.protocolInfo.contains("JPEG_TN", ignoreCase = true) ||
+            Regex("/TN[_-]", RegexOption.IGNORE_CASE).containsMatchIn(resource.url)
+    }
+
+    private fun isSmallCopy(resource: TransferResource): Boolean {
+        return resource.protocolInfo.contains("JPEG_SM", ignoreCase = true) ||
+            Regex("/SM[_-]", RegexOption.IGNORE_CASE).containsMatchIn(resource.url)
+    }
+
     fun pickThumbnail(item: TransferObject): TransferResource? {
         return item.resources.maxWithOrNull(
             compareBy<TransferResource> { thumbnailScore(it) }.thenBy { -originalScore(it) },

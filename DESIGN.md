@@ -11,8 +11,8 @@ Alpha Remote uses one field console system on the web remote and the Android app
 | Raised | `#24221E` | Hover and secondary fills |
 | Line | `#3A3832` | Borders and dividers |
 | Cream | `#F3EFE6` | Primary text |
-| Muted | `#C9C2B4` | Secondary text |
-| Subtle | `#8F897C` | Hints and inactive labels |
+| Muted | `#E4DDD0` | Secondary text |
+| Subtle | `#C9C2B4` | Hints and inactive labels |
 | Amber | `#D7A15A` | Primary action, shutter, selected state |
 | Amber ink | `#1A140C` | Text on amber |
 | Focus | `#B7E0C4` | Connected, focused, ready |

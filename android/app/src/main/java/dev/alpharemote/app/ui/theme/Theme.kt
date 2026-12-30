@@ -1,11 +1,16 @@
 package dev.alpharemote.app.ui.theme
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -20,8 +25,8 @@ val Panel = Color(0xFF181714)
 val Raised = Color(0xFF24221E)
 val Line = Color(0xFF3A3832)
 val Cream = Color(0xFFF3EFE6)
-val Muted = Color(0xFFC9C2B4)
-val Subtle = Color(0xFF8F897C)
+val Muted = Color(0xFFE4DDD0)
+val Subtle = Color(0xFFC9C2B4)
 val Amber = Color(0xFFD7A15A)
 val AmberInk = Color(0xFF1A140C)
 val Focus = Color(0xFFB7E0C4)
@@ -78,5 +83,16 @@ private val Shape = Shapes(
 
 @Composable
 fun AlphaRemoteTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type, shapes = Shape, content = content)
+    MaterialTheme(colorScheme = Colors, typography = Type, shapes = Shape) {
+        // Material 3 leaves the default content color at black. Screens that do not
+        // sit in a Surface would otherwise draw black text on the ink background.
+        CompositionLocalProvider(LocalContentColor provides Colors.onBackground) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Colors.background,
+                contentColor = Colors.onBackground,
+                content = content,
+            )
+        }
+    }
 }

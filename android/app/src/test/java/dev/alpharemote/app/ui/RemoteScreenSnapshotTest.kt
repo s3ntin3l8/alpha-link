@@ -17,7 +17,7 @@ class RemoteScreenSnapshotTest {
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig.PIXEL_6,
-        theme = "android:Theme.Material.NoActionBar",
+        theme = "Theme.AlphaRemote",
     )
 
     @Test

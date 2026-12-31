@@ -648,6 +648,7 @@ private fun ExposurePanel(
                 onValueChange = {
                     onSliderActivity()
                     moved = true
+                    sent = null
                     draft = it.roundToInt().toFloat()
                 },
                 onValueChangeFinished = {

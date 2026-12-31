@@ -147,7 +147,7 @@ fun LiveStage(
         } else {
             var focal by remember { mutableStateOf<String?>(null) }
             val latestFrame = rememberUpdatedState(frame)
-            LaunchedEffect(status.canZoom) {
+            LaunchedEffect(Unit) {
                 while (true) {
                     val jpeg = latestFrame.value
                     focal = if (jpeg == null) {

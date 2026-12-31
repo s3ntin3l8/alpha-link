@@ -174,14 +174,14 @@ export function LiveViewStage({
   }
 
   return (
-    <div className="relative h-full min-h-0 w-full bg-background">
+    <div className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-background">
       {/* Live view is a same-origin MJPEG stream from the local camera session. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={imageRef}
         src={src}
         alt="Camera live view"
-        className="absolute inset-0 h-full w-full object-contain"
+        className="max-h-full max-w-full object-contain"
         onClick={handleClick}
       />
       <canvas

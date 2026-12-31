@@ -529,7 +529,7 @@ export function ShootingScreen({
         </div>
       ) : (
         <div className={`grid min-h-0 flex-1 ${layout === "wide" ? "grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]" : "grid-cols-[minmax(0,1fr)_200px]"}`}>
-          <div className="relative min-h-0">{live}</div>
+          <div className="relative min-h-0 overflow-hidden">{live}</div>
           <div className="min-h-0 border-l border-border">{controls}</div>
         </div>
       )}

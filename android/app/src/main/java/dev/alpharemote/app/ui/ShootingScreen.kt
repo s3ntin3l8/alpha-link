@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,10 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.alpharemote.app.camera.CameraPreset
 import dev.alpharemote.app.camera.CameraStatus
@@ -102,7 +107,7 @@ internal fun RemoteScreen(
     var presetName by remember { mutableStateOf("") }
     val movie = status.shootMode == "movie"
     val locked = status.intervalRunning
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             status.error?.let {
                 Text(
@@ -385,18 +390,31 @@ private data class Tile(
 @Composable
 private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
     val visible = items.filter { it.options.isNotEmpty() }
-    if (portrait) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            visible.forEach { tile ->
-                CompactTile(tile, enabled, Modifier.weight(1f))
-            }
-        }
-    } else {
+    if (visible.isEmpty()) return
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val valueStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = PlexMono)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 6.dp
+        val needed = with(density) {
+            visible.maxOf { tile ->
+                maxOf(
+                    measurer.measure(tile.label.uppercase(), labelStyle, maxLines = 1).size.width,
+                    measurer.measure(tile.value, valueStyle, maxLines = 1).size.width,
+                )
+            }.toDp()
+        } + 12.dp
+        // Portrait keeps one row of exposure tiles when they fit. Video adds
+        // Quality and Format, and a larger font can make a five-wide row too narrow.
+        val maxColumns = if (portrait) visible.size.coerceAtMost(5) else 2
+        val fit = ((maxWidth + gap) / (needed + gap)).toInt().coerceAtLeast(1)
+        val columns = fit.coerceAtMost(maxColumns).coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            visible.chunked(2).forEach { row ->
+            visible.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { tile -> CompactTile(tile, enabled, Modifier.weight(1f)) }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -417,8 +435,20 @@ private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier) {
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(tile.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(tile.value, fontFamily = PlexMono, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            tile.label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            tile.value,
+            fontFamily = PlexMono,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -587,9 +617,9 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun HoldFocus(busy: Boolean, onHalfPress: (Boolean) -> Unit) {
     val half = rememberUpdatedState(onHalfPress)
-    Text(
-        "Hold to focus",
+    Box(
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .semantics { contentDescription = "Hold to focus" }
             .pointerInput(busy) {
                 detectTapGestures(
@@ -602,9 +632,14 @@ private fun HoldFocus(busy: Boolean, onHalfPress: (Boolean) -> Unit) {
                     },
                 )
             },
-        color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.bodySmall,
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            "Hold to focus",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable

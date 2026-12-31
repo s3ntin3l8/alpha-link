@@ -82,6 +82,34 @@ class RemoteScreenSnapshotTest {
     }
 
     @Test
+    fun remoteScreenShowsMovieTiles() {
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                RemoteScreen(
+                    status = previewStatus().copy(shootMode = "movie"),
+                    frame = previewFrame(),
+                    histogramOn = true,
+                    location = LocationLinkStatus(),
+                    onDisconnect = {},
+                    onSetting = { _, _ -> },
+                    onHalfPress = {},
+                    onTouchFocus = { _, _ -> },
+                    onZoom = { _, _ -> },
+                    onCapture = {},
+                    onBulb = {},
+                    onBurst = {},
+                    onRecording = {},
+                    onStartInterval = { _, _ -> },
+                    onStopInterval = {},
+                    onScanLocation = {},
+                    onConnectLocation = { _, _ -> },
+                    onStopLocation = {},
+                )
+            }
+        }
+    }
+
+    @Test
     fun remoteScreenReviewsLastStill() {
         val frame = previewFrame()
         paparazzi.snapshot {

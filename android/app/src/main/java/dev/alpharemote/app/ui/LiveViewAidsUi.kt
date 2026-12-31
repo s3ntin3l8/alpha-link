@@ -148,17 +148,12 @@ fun LiveStage(
             var focal by remember { mutableStateOf<String?>(null) }
             val latestFrame = rememberUpdatedState(frame)
             LaunchedEffect(status.canZoom) {
-                if (status.canZoom) {
-                    focal = null
-                    return@LaunchedEffect
-                }
                 while (true) {
                     val jpeg = latestFrame.value
-                    if (jpeg == null) {
-                        focal = null
+                    focal = if (jpeg == null) {
+                        null
                     } else {
-                        val parsed = withContext(Dispatchers.Default) { focalLengthLabel(jpeg) }
-                        if (parsed != null) focal = parsed
+                        withContext(Dispatchers.Default) { focalLengthLabel(jpeg) }
                     }
                     delay(400)
                 }

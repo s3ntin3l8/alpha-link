@@ -588,20 +588,33 @@ private fun ExposurePanel(
     onPanelBounds: (LayoutCoordinates) -> Unit,
     onSliderActivity: () -> Unit,
 ) {
-    val selected = tile.options.indexOf(tile.value).coerceAtLeast(0)
+    val known = tile.options.indexOf(tile.value)
+    val selected = known.coerceAtLeast(0)
     var draft by remember(tile.label, tile.value, tile.options) { mutableFloatStateOf(selected.toFloat()) }
+    var moved by remember(tile.label) { mutableStateOf(false) }
+    var sent by remember(tile.label) { mutableStateOf<String?>(null) }
     val index = draft.roundToInt().coerceIn(0, tile.options.lastIndex)
-    val shown = tile.options.getOrElse(index) { tile.value }
+    val shown = if (!moved && known < 0) tile.value else tile.options.getOrElse(index) { tile.value }
     val shownLabel = if (tile.label == "EV") compensationLabel(shown.toIntOrNull() ?: 0) else shown
     val latestTile = rememberUpdatedState(tile)
     val latestDraft = rememberUpdatedState(draft)
     val latestEnabled = rememberUpdatedState(enabled)
+    val latestMoved = rememberUpdatedState(moved)
+    val latestSent = rememberUpdatedState(sent)
     DisposableEffect(tile.label) {
         onDispose {
             val current = latestTile.value
-            if (!current.ordered || !latestEnabled.value) return@onDispose
-            val next = current.options[latestDraft.value.roundToInt().coerceIn(0, current.options.lastIndex)]
-            if (next != current.value) current.onSelect(next)
+            val next = current.options.getOrNull(latestDraft.value.roundToInt().coerceIn(0, current.options.lastIndex))
+                ?: return@onDispose
+            val commit = exposureScaleCommit(
+                ordered = current.ordered,
+                enabled = latestEnabled.value,
+                moved = latestMoved.value,
+                draft = next,
+                current = current.value,
+                alreadySent = latestSent.value,
+            ) ?: return@onDispose
+            current.onSelect(commit)
         }
     }
     Column(
@@ -634,12 +647,24 @@ private fun ExposurePanel(
                 value = draft.coerceIn(0f, tile.options.lastIndex.coerceAtLeast(1).toFloat()),
                 onValueChange = {
                     onSliderActivity()
+                    moved = true
                     draft = it.roundToInt().toFloat()
                 },
                 onValueChangeFinished = {
                     onSliderActivity()
                     val next = tile.options[draft.roundToInt().coerceIn(0, tile.options.lastIndex)]
-                    if (enabled && next != tile.value) tile.onSelect(next)
+                    val commit = exposureScaleCommit(
+                        ordered = tile.ordered,
+                        enabled = enabled,
+                        moved = moved,
+                        draft = next,
+                        current = tile.value,
+                        alreadySent = sent,
+                    )
+                    if (commit != null) {
+                        sent = commit
+                        tile.onSelect(commit)
+                    }
                 },
                 valueRange = 0f..tile.options.lastIndex.coerceAtLeast(1).toFloat(),
                 steps = (tile.options.size - 2).coerceAtLeast(0),
@@ -785,25 +810,29 @@ private fun ShutterRow(
             RoundIconButton(Icons.Filled.Settings, "Settings", onSettings)
         }
     }
-    if (stacked) {
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            modes()
-            shutter()
-            icons()
-        }
-    } else {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            modes()
-            shutter()
-            icons()
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 360.dp || fontScale > 1.2f
+        if (stacked || narrow) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                modes()
+                shutter()
+                icons()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                modes()
+                shutter()
+                icons()
+            }
         }
     }
 }
@@ -896,7 +925,11 @@ private fun PresetsSheet(
                     OutlinedButton(onClick = { onOverwritePreset(preset.id) }, enabled = enabled, modifier = Modifier.weight(1f)) {
                         Text("Overwrite")
                     }
-                    OutlinedButton(onClick = { onDeletePreset(preset.id) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { onDeletePreset(preset.id) },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Text("Delete")
                     }
                 }

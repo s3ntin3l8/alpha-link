@@ -7,9 +7,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,17 +77,19 @@ fun QrScanner(onCode: (String) -> Unit, onCancel: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        Text(
-            "Point the phone at the QR code on the camera.",
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(24.dp),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Button(
-            onClick = onCancel,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp),
-        ) {
-            Text("Cancel")
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Text(
+                "Point the phone at the QR code on the camera.",
+                modifier = Modifier.align(Alignment.TopCenter).padding(24.dp),
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Button(
+                onClick = onCancel,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+            ) {
+                Text("Cancel")
+            }
         }
     }
 }

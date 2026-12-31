@@ -17,8 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -152,141 +158,152 @@ internal fun RemoteScreen(
     LaunchedEffect(status.shootMode) {
         closeControl()
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-            .onGloballyPositioned { rootCoordinates = it }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
-                        if (openControl == null) continue
-                        noteSliderActivity()
-                        val root = rootCoordinates
-                        val point = if (root != null && root.isAttached) {
-                            root.localToRoot(down.position)
-                        } else {
-                            down.position
-                        }
-                        val bounds = panelBounds
-                        if (bounds != null && bounds.contains(point)) continue
-                        // Close after release so Shoot and Photo/Video keep their place
-                        // until the press that dismissed the scale has finished.
-                        val pointerId = down.id
+    // Sheets stay outside the content padding so they still see the safe-area insets.
+    // Material3 1.3 lets a fully expanded sheet draw under the status bar.
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
+                .onGloballyPositioned { rootCoordinates = it }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
                         while (true) {
-                            val next = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = next.changes.firstOrNull { it.id == pointerId } ?: continue
-                            if (!change.pressed) {
-                                closeControl()
-                                break
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
+                            if (openControl == null) continue
+                            noteSliderActivity()
+                            val root = rootCoordinates
+                            val point = if (root != null && root.isAttached) {
+                                root.localToRoot(down.position)
+                            } else {
+                                down.position
+                            }
+                            val bounds = panelBounds
+                            if (bounds != null && bounds.contains(point)) continue
+                            // Close after release so Shoot and Photo/Video keep their place
+                            // until the press that dismissed the scale has finished.
+                            val pointerId = down.id
+                            while (true) {
+                                val next = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = next.changes.firstOrNull { it.id == pointerId } ?: continue
+                                if (!change.pressed) {
+                                    closeControl()
+                                    break
+                                }
                             }
                         }
                     }
+                },
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                status.error?.let {
+                    Text(
+                        it,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-            },
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            status.error?.let {
-                Text(
-                    it,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val wide = maxWidth >= 700.dp && maxHeight >= 600.dp
+                    val landscape = !wide && maxWidth > maxHeight
+                    val live = @Composable { paneModifier: Modifier ->
+                        LiveStage(
+                            status = status,
+                            frame = frame,
+                            lastJpeg = lastStill?.jpeg,
+                            histogramOn = histogramOn,
+                            gridOn = gridOn,
+                            highlightsOn = highlightsOn,
+                            onToggleHistogram = onToggleHistogram,
+                            onToggleGrid = onToggleGrid,
+                            onToggleHighlights = onToggleHighlights,
+                            onHalfPress = onHalfPress,
+                            onTouchFocus = onTouchFocus,
+                            onZoom = onZoom,
+                            onReview = onReview,
+                            modifier = paneModifier,
+                        )
+                    }
+                    val controls = @Composable { paneModifier: Modifier ->
+                        ShootingControls(
+                            status = status,
+                            movie = movie,
+                            locked = locked,
+                            lockDelay = lockDelay,
+                            holdHint = holdHint,
+                            wide = wide,
+                            portrait = !wide && !landscape,
+                            openControl = openControl,
+                            onOpenControl = { label ->
+                                presetsOpen = false
+                                openControl = label
+                                noteSliderActivity()
+                            },
+                            onCloseControl = { closeControl() },
+                            onPanelBounds = { coordinates ->
+                                panelBounds = if (coordinates.isAttached) coordinates.boundsInRoot() else null
+                            },
+                            onSliderActivity = { noteSliderActivity() },
+                            onSetting = { key, value ->
+                                if (key == "shootMode") closeControl()
+                                onSetting(key, value)
+                            },
+                            onLockDelay = { lockDelay = it },
+                            onHoldHint = { holdHint = it },
+                            onCapture = {
+                                closeControl()
+                                onCapture()
+                            },
+                            onBulb = { pressed ->
+                                closeControl()
+                                onBulb(pressed)
+                            },
+                            onBurst = { pressed ->
+                                closeControl()
+                                onBurst(pressed)
+                            },
+                            onRecording = { recording ->
+                                closeControl()
+                                onRecording(recording)
+                            },
+                            onStartLock = onStartLock,
+                            onStopInterval = onStopInterval,
+                            onSettings = {
+                                presetsOpen = false
+                                settingsOpen = true
+                            },
+                            onPresets = {
+                                closeControl()
+                                settingsOpen = false
+                                presetsOpen = true
+                            },
+                            modifier = paneModifier,
+                        )
+                    }
+                    when {
+                        wide -> Row(Modifier.fillMaxSize()) {
+                            live(Modifier.weight(1.15f).fillMaxHeight())
+                            controls(Modifier.weight(0.85f).fillMaxHeight())
+                        }
+                        landscape -> Row(Modifier.fillMaxSize()) {
+                            live(Modifier.weight(1f).fillMaxHeight())
+                            controls(Modifier.width(200.dp).fillMaxHeight())
+                        }
+                        else -> Column(Modifier.fillMaxSize()) {
+                            live(Modifier.weight(1f).fillMaxWidth())
+                            controls(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val wide = maxWidth >= 700.dp && maxHeight >= 600.dp
-                val landscape = !wide && maxWidth > maxHeight
-                val live = @Composable { paneModifier: Modifier ->
-                    LiveStage(
-                        status = status,
-                        frame = frame,
-                        lastJpeg = lastStill?.jpeg,
-                        histogramOn = histogramOn,
-                        gridOn = gridOn,
-                        highlightsOn = highlightsOn,
-                        onToggleHistogram = onToggleHistogram,
-                        onToggleGrid = onToggleGrid,
-                        onToggleHighlights = onToggleHighlights,
-                        onHalfPress = onHalfPress,
-                        onTouchFocus = onTouchFocus,
-                        onZoom = onZoom,
-                        onReview = onReview,
-                        modifier = paneModifier,
-                    )
-                }
-                val controls = @Composable { paneModifier: Modifier ->
-                    ShootingControls(
-                        status = status,
-                        movie = movie,
-                        locked = locked,
-                        lockDelay = lockDelay,
-                        holdHint = holdHint,
-                        wide = wide,
-                        portrait = !wide && !landscape,
-                        openControl = openControl,
-                        onOpenControl = { label ->
-                            presetsOpen = false
-                            openControl = label
-                            noteSliderActivity()
-                        },
-                        onCloseControl = { closeControl() },
-                        onPanelBounds = { coordinates ->
-                            panelBounds = if (coordinates.isAttached) coordinates.boundsInRoot() else null
-                        },
-                        onSliderActivity = { noteSliderActivity() },
-                        onSetting = { key, value ->
-                            if (key == "shootMode") closeControl()
-                            onSetting(key, value)
-                        },
-                        onLockDelay = { lockDelay = it },
-                        onHoldHint = { holdHint = it },
-                        onCapture = {
-                            closeControl()
-                            onCapture()
-                        },
-                        onBulb = { pressed ->
-                            closeControl()
-                            onBulb(pressed)
-                        },
-                        onBurst = { pressed ->
-                            closeControl()
-                            onBurst(pressed)
-                        },
-                        onRecording = { recording ->
-                            closeControl()
-                            onRecording(recording)
-                        },
-                        onStartLock = onStartLock,
-                        onStopInterval = onStopInterval,
-                        onSettings = {
-                            presetsOpen = false
-                            settingsOpen = true
-                        },
-                        onPresets = {
-                            closeControl()
-                            settingsOpen = false
-                            presetsOpen = true
-                        },
-                        modifier = paneModifier,
-                    )
-                }
-                when {
-                    wide -> Row(Modifier.fillMaxSize()) {
-                        live(Modifier.weight(1.15f).fillMaxHeight())
-                        controls(Modifier.weight(0.85f).fillMaxHeight())
-                    }
-                    landscape -> Row(Modifier.fillMaxSize()) {
-                        live(Modifier.weight(1f).fillMaxHeight())
-                        controls(Modifier.width(200.dp).fillMaxHeight())
-                    }
-                    else -> Column(Modifier.fillMaxSize()) {
-                        live(Modifier.weight(1f).fillMaxWidth())
-                        controls(Modifier.fillMaxWidth())
-                    }
-                }
+            if (reviewOpen && lastStill != null) {
+                StillReview(
+                    jpeg = lastStill.jpeg,
+                    name = status.savedStill ?: "Last saved still",
+                    onClose = onCloseReview,
+                )
             }
         }
         if (presetsOpen) {
@@ -295,6 +312,9 @@ internal fun RemoteScreen(
                     presetsOpen = false
                     presetName = ""
                 },
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                ),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
@@ -324,6 +344,9 @@ internal fun RemoteScreen(
         if (settingsOpen) {
             ModalBottomSheet(
                 onDismissRequest = { settingsOpen = false },
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                ),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
@@ -348,13 +371,6 @@ internal fun RemoteScreen(
                     onStopInterval = onStopInterval,
                 )
             }
-        }
-        if (reviewOpen && lastStill != null) {
-            StillReview(
-                jpeg = lastStill.jpeg,
-                name = status.savedStill ?: "Last saved still",
-                onClose = onCloseReview,
-            )
         }
     }
 }

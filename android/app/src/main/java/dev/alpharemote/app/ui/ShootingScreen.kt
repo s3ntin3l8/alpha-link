@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -158,8 +156,10 @@ internal fun RemoteScreen(
     LaunchedEffect(status.shootMode) {
         closeControl()
     }
-    // Sheets stay outside the content padding so they still see the safe-area insets.
-    // Material3 1.3 lets a fully expanded sheet draw under the status bar.
+    // Sheets stay outside the content padding so they still see the window insets.
+    // Material3 1.3 sheet content only clears the bottom inset, so the sheet itself
+    // asks for the top and sides as well. The sheet surface stays full-bleed.
+    val sheetContentInsets = WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -298,13 +298,13 @@ internal fun RemoteScreen(
                     }
                 }
             }
-            if (reviewOpen && lastStill != null) {
-                StillReview(
-                    jpeg = lastStill.jpeg,
-                    name = status.savedStill ?: "Last saved still",
-                    onClose = onCloseReview,
-                )
-            }
+        }
+        if (reviewOpen && lastStill != null) {
+            StillReview(
+                jpeg = lastStill.jpeg,
+                name = status.savedStill ?: "Last saved still",
+                onClose = onCloseReview,
+            )
         }
         if (presetsOpen) {
             ModalBottomSheet(
@@ -312,11 +312,9 @@ internal fun RemoteScreen(
                     presetsOpen = false
                     presetName = ""
                 },
-                modifier = Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-                ),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
+                contentWindowInsets = { sheetContentInsets },
             ) {
                 PresetsSheet(
                     presets = presets,
@@ -344,11 +342,9 @@ internal fun RemoteScreen(
         if (settingsOpen) {
             ModalBottomSheet(
                 onDismissRequest = { settingsOpen = false },
-                modifier = Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-                ),
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
+                contentWindowInsets = { sheetContentInsets },
             ) {
                 SettingsSheet(
                     status = status,

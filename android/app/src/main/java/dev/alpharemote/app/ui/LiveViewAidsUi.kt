@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -377,32 +378,30 @@ fun StillReview(
 ) {
     val bitmap = remember(jpeg) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) }
     val close = rememberUpdatedState(onClose)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text("SAVED STILL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(name, style = MaterialTheme.typography.bodyMedium)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("SAVED STILL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                }
+                Button(onClick = { close.value() }) { Text("Close review") }
             }
-            Button(onClick = { close.value() }) { Text("Close review") }
-        }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (bitmap != null) {
-                Image(
-                    bitmap.asImageBitmap(),
-                    contentDescription = "Last saved remote still",
-                    modifier = Modifier.fillMaxSize().padding(12.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Text("The saved still could not be opened.", color = Color.White)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = "Last saved remote still",
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text("The saved still could not be opened.", color = Color.White)
+                }
             }
         }
     }

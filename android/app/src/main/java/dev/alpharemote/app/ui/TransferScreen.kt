@@ -9,10 +9,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -60,11 +67,18 @@ internal fun TransferScreen(
             .putString("transfer-size", next)
             .apply()
     }
+    val safeBars = WindowInsets.safeDrawing.exclude(WindowInsets.ime)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = safeBars,
         topBar = {
-            Column {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(safeBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+            ) {
                 TopAppBar(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
                     title = {
                         Column {
                             Text(

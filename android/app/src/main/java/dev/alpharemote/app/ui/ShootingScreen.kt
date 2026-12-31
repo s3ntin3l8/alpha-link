@@ -32,12 +32,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -57,6 +60,7 @@ import dev.alpharemote.app.camera.CameraStatus
 import dev.alpharemote.app.camera.Interval
 import dev.alpharemote.app.camera.LocationLinkStatus
 import dev.alpharemote.app.ui.theme.PlexMono
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -255,6 +259,12 @@ private fun ShootingControls(
     modifier: Modifier,
 ) {
     val enabled = !status.busy && !locked
+    var openLabel by remember { mutableStateOf<String?>(null) }
+    val tiles = exposureTiles(status, movie, onSetting)
+    val openTile = tiles.firstOrNull { it.label == openLabel && it.options.size > 1 }
+    LaunchedEffect(openLabel, openTile == null, enabled) {
+        if (openLabel != null && (openTile == null || !enabled)) openLabel = null
+    }
     Column(
         modifier.then(if (portrait) Modifier else Modifier.fillMaxHeight()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -298,45 +308,26 @@ private fun ShootingControls(
                 Text("Save current settings")
             }
         }
-        if (movie) {
+        if (openTile != null) {
+            ExposurePanel(
+                tile = openTile,
+                enabled = enabled,
+                onClose = { openLabel = null },
+            )
+        } else if (portrait || movie) {
             ValueTiles(
                 portrait = portrait,
-                items = buildList {
-                    add(Tile("ISO", status.iso, status.isos) { onSetting("iso", it) })
-                    add(Tile("Shutter", status.shutter, status.shutters) { onSetting("shutter", it) })
-                    add(Tile("Aperture", status.aperture, status.apertures) { onSetting("aperture", it) })
-                    add(Tile("EV", compensationLabel(status.ev), evChoices(status)) { onSetting("ev", it) })
-                    add(Tile("Focus", status.focusMode, status.focusModes) { onSetting("focusMode", it) })
-                    if (status.movieQualities.isNotEmpty()) {
-                        add(Tile("Quality", status.movieQuality, status.movieQualities) { onSetting("movieQuality", it) })
-                    }
-                    if (status.showMovieFileFormat) {
-                        add(Tile("Format", status.movieFileFormat, status.movieFileFormats) { onSetting("movieFileFormat", it) })
-                    }
-                },
+                items = tiles,
                 enabled = enabled,
-            )
-        } else if (portrait) {
-            ValueTiles(
-                portrait = true,
-                items = listOf(
-                    Tile("ISO", status.iso, status.isos) { onSetting("iso", it) },
-                    Tile("Shutter", status.shutter, status.shutters) { onSetting("shutter", it) },
-                    Tile("Aperture", status.aperture, status.apertures) { onSetting("aperture", it) },
-                    Tile("EV", compensationLabel(status.ev), evChoices(status)) { onSetting("ev", it) },
-                    Tile("Focus", status.focusMode, status.focusModes) { onSetting("focusMode", it) },
-                ),
-                enabled = enabled,
+                onOpen = { openLabel = it },
             )
         } else {
-            RailChoice("ISO", status.iso, status.isos, enabled, compact = !wide) { onSetting("iso", it) }
-            RailChoice("Shutter", status.shutter, status.shutters, enabled, compact = !wide) { onSetting("shutter", it) }
-            RailChoice("Aperture", status.aperture, status.apertures, enabled, compact = !wide) { onSetting("aperture", it) }
-            RailChoice("EV", status.ev.toString(), evChoices(status), enabled, compact = !wide) { onSetting("ev", it) }
-            RailChoice("Focus", status.focusMode, status.focusModes, enabled, compact = !wide) { onSetting("focusMode", it) }
+            tiles.filter { it.options.isNotEmpty() }.forEach { tile ->
+                RailChoice(tile, enabled, compact = !wide) { openLabel = tile.label }
+            }
         }
         }
-        if (!movie) {
+        if (!movie && openTile == null) {
             Text(
                 when {
                     locked && status.intervalWaitSeconds > 0 -> "Locked · wait ${status.intervalWaitSeconds}s"
@@ -383,12 +374,40 @@ private fun ShootingControls(
 private data class Tile(
     val label: String,
     val value: String,
+    val display: String,
     val options: List<String>,
+    val ordered: Boolean,
     val onSelect: (String) -> Unit,
 )
 
+private fun exposureTiles(
+    status: CameraStatus,
+    movie: Boolean,
+    onSetting: (String, String) -> Unit,
+): List<Tile> = buildList {
+    add(Tile("ISO", status.iso, status.iso, status.isos, ordered = true) { onSetting("iso", it) })
+    add(Tile("Shutter", status.shutter, status.shutter, status.shutters, ordered = true) { onSetting("shutter", it) })
+    add(Tile("Aperture", status.aperture, status.aperture, status.apertures, ordered = true) { onSetting("aperture", it) })
+    add(
+        Tile("EV", status.ev.toString(), compensationLabel(status.ev), evChoices(status), ordered = true) {
+            onSetting("ev", it)
+        },
+    )
+    add(Tile("Focus", status.focusMode, status.focusMode, status.focusModes, ordered = false) { onSetting("focusMode", it) })
+    if (movie && status.movieQualities.isNotEmpty()) {
+        add(Tile("Quality", status.movieQuality, status.movieQuality, status.movieQualities, ordered = false) { onSetting("movieQuality", it) })
+    }
+    if (movie && status.showMovieFileFormat) {
+        add(
+            Tile("Format", status.movieFileFormat, status.movieFileFormat, status.movieFileFormats, ordered = false) {
+                onSetting("movieFileFormat", it)
+            },
+        )
+    }
+}
+
 @Composable
-private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
+private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean, onOpen: (String) -> Unit) {
     val visible = items.filter { it.options.isNotEmpty() }
     if (visible.isEmpty()) return
     val labelStyle = MaterialTheme.typography.labelSmall
@@ -401,7 +420,7 @@ private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
             visible.maxOf { tile ->
                 maxOf(
                     measurer.measure(tile.label.uppercase(), labelStyle, maxLines = 1).size.width,
-                    measurer.measure(tile.value, valueStyle, maxLines = 1).size.width,
+                    measurer.measure(tile.display, valueStyle, maxLines = 1).size.width,
                 )
             }.toDp()
         } + 12.dp
@@ -413,7 +432,7 @@ private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             visible.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { tile -> CompactTile(tile, enabled, Modifier.weight(1f)) }
+                    row.forEach { tile -> CompactTile(tile, enabled, Modifier.weight(1f)) { onOpen(tile.label) } }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -422,16 +441,12 @@ private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
 }
 
 @Composable
-private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier) {
-    var index = tile.options.indexOf(tile.value).let { if (it >= 0) it else tile.options.indexOfFirst { option -> option == tile.value } }
-    if (index < 0) index = 0
+private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     Column(
         modifier
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && tile.options.size > 1) {
-                val next = tile.options[(index + 1) % tile.options.size]
-                tile.onSelect(next)
-            }
+            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -443,7 +458,7 @@ private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            tile.value,
+            tile.display,
             fontFamily = PlexMono,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
@@ -454,27 +469,89 @@ private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier) {
 
 @Composable
 private fun RailChoice(
-    label: String,
-    value: String,
-    options: List<String>,
+    tile: Tile,
     enabled: Boolean,
     compact: Boolean = false,
-    onSelect: (String) -> Unit,
+    onOpen: () -> Unit,
 ) {
-    if (options.isEmpty()) return
-    val index = options.indexOf(value).coerceAtLeast(0)
+    if (tile.options.isEmpty()) return
     Row(
         Modifier
             .fillMaxWidth()
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && options.size > 1) {
-                onSelect(options[(index + 1) % options.size])
-            }
+            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(if (label == "EV") compensationLabel(value.toIntOrNull() ?: 0) else value, fontFamily = PlexMono)
+        Text(tile.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tile.display, fontFamily = PlexMono)
+    }
+}
+
+@Composable
+private fun ExposurePanel(tile: Tile, enabled: Boolean, onClose: () -> Unit) {
+    val selected = tile.options.indexOf(tile.value).coerceAtLeast(0)
+    var draft by remember(tile.label, tile.value, tile.options) { mutableFloatStateOf(selected.toFloat()) }
+    val index = draft.roundToInt().coerceIn(0, tile.options.lastIndex)
+    val shown = tile.options.getOrElse(index) { tile.value }
+    val shownLabel = if (tile.label == "EV") compensationLabel(shown.toIntOrNull() ?: 0) else shown
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClose)
+                .semantics { contentDescription = "Close ${tile.label}" },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                tile.label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(shownLabel, fontFamily = PlexMono, style = MaterialTheme.typography.titleMedium)
+        }
+        if (tile.ordered) {
+            Slider(
+                value = draft.coerceIn(0f, tile.options.lastIndex.coerceAtLeast(1).toFloat()),
+                onValueChange = { draft = it.roundToInt().toFloat() },
+                onValueChangeFinished = {
+                    val next = tile.options[draft.roundToInt().coerceIn(0, tile.options.lastIndex)]
+                    if (enabled && next != tile.value) tile.onSelect(next)
+                },
+                valueRange = 0f..tile.options.lastIndex.coerceAtLeast(1).toFloat(),
+                steps = (tile.options.size - 2).coerceAtLeast(0),
+                enabled = enabled && tile.options.size > 1,
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tile.options.forEach { option ->
+                    FilterChip(
+                        selected = option == tile.value,
+                        onClick = {
+                            if (enabled && option != tile.value) tile.onSelect(option)
+                            onClose()
+                        },
+                        enabled = enabled,
+                        label = { Text(option) },
+                        modifier = Modifier.height(32.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

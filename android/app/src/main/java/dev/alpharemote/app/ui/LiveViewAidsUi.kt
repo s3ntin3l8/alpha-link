@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -57,6 +58,12 @@ import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+// The top row pads the 48.dp chip targets by 10.dp. Histogram and REC sit 6.dp below those chips.
+private val LiveStageTopPadding = 10.dp
+private val LiveAidChipTouchTarget = 48.dp
+private val LiveAidOverlayGap = 6.dp
+private val LiveAidOverlayTop = LiveStageTopPadding + LiveAidChipTouchTarget + LiveAidOverlayGap
 
 @Composable
 fun LiveStage(
@@ -81,7 +88,7 @@ fun LiveStage(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LiveStageTopPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -99,9 +106,9 @@ fun LiveStage(
                 style = MaterialTheme.typography.labelSmall,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AidChip("Hist", histogramOn, onToggleHistogram)
-                AidChip("Grid", gridOn, onToggleGrid)
-                AidChip("High", highlightsOn, onToggleHighlights)
+                AidChip("Hist", "Histogram overlay", histogramOn, onToggleHistogram)
+                AidChip("Grid", "Grid overlay", gridOn, onToggleGrid)
+                AidChip("High", "Highlight overlay", highlightsOn, onToggleHighlights)
             }
         }
         if (histogramOn) {
@@ -109,7 +116,7 @@ fun LiveStage(
                 frame = frame,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 10.dp, top = 64.dp),
+                    .padding(start = LiveStageTopPadding, top = LiveAidOverlayTop),
             )
         }
         if (status.recording) {
@@ -117,7 +124,7 @@ fun LiveStage(
                 "REC ${formatRecording(status.recordingSeconds)}",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 64.dp, end = 10.dp)
+                    .padding(top = LiveAidOverlayTop, end = LiveStageTopPadding)
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.error)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -222,13 +229,13 @@ fun LiveStage(
 }
 
 @Composable
-private fun AidChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun AidChip(label: String, description: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
+            .heightIn(min = LiveAidChipTouchTarget)
+            .widthIn(min = LiveAidChipTouchTarget)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -236,7 +243,8 @@ private fun AidChip(label: String, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier
                 .clip(RoundedCornerShape(20.dp))
                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .clearAndSetSemantics { },
             color = if (selected) MaterialTheme.colorScheme.onPrimary else Cream,
             style = MaterialTheme.typography.labelSmall,
         )

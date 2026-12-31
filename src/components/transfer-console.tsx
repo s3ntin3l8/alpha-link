@@ -4,8 +4,7 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CameraStatus } from "@/lib/camera/types";
-
-type TransferSize = "original" | "2m" | "vga";
+import { parseTransferSize, TRANSFER_SIZE_KEY, type TransferSize } from "@/lib/camera/transfer-size";
 
 async function saveFile(id: string, name: string, size: TransferSize) {
   const response = await fetch(`/api/transfer/${encodeURIComponent(id)}?size=${size}`, { cache: "no-store" });
@@ -35,7 +34,10 @@ export function TransferConsole({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
-  const [size, setSize] = useState<TransferSize>("original");
+  const [size, setSize] = useState<TransferSize>(() => {
+    if (typeof window === "undefined") return "original";
+    return parseTransferSize(window.localStorage.getItem(TRANSFER_SIZE_KEY));
+  });
   const chosen = useMemo(
     () => status.cardItems.filter((item) => selected.includes(item.id)),
     [selected, status.cardItems],
@@ -114,7 +116,10 @@ export function TransferConsole({
                 key={value}
                 variant={size === value ? "default" : "outline"}
                 className={size === value ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border-border bg-transparent text-foreground hover:bg-muted"}
-                onClick={() => setSize(value)}
+                onClick={() => {
+                  setSize(value);
+                  window.localStorage.setItem(TRANSFER_SIZE_KEY, value);
+                }}
               >
                 {label}
               </Button>

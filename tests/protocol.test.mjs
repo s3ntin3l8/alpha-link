@@ -20,7 +20,7 @@ import {
   parseColorTemperatureRange,
   whiteBalanceFromAvailable,
 } from "../src/lib/camera/white-balance.ts";
-import { intervalVisible, parseIntervalRequest } from "../src/lib/camera/interval.ts";
+import { intervalVisible, parseIntervalRequest, parseLockDelay } from "../src/lib/camera/interval.ts";
 import {
   applyPresetSettings,
   capturePresetSettings,
@@ -199,6 +199,14 @@ test("interval timer accepts a bounded shot plan and stays hidden without still 
   assert.equal(intervalVisible({ simulator: false, shootMode: "movie", availableApis: ["actTakePicture"] }), false);
   assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["startMovieRec"] }), false);
   assert.equal(intervalVisible({ simulator: false, shootMode: "still", availableApis: ["actTakePicture"] }), true);
+});
+
+test("shutter lock delay accepts 3, 5, or 10 seconds", () => {
+  assert.equal(parseLockDelay(3), 3);
+  assert.equal(parseLockDelay(5), 5);
+  assert.equal(parseLockDelay("10"), 10);
+  assert.throws(() => parseLockDelay(4), /Lock delay must be/);
+  assert.throws(() => parseLockDelay(2), /Lock delay must be/);
 });
 
 test("a preset saves listed setters and skips missing or read-only settings", () => {

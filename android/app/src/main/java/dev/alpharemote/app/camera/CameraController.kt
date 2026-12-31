@@ -385,6 +385,59 @@ class CameraController(private val context: Context) {
         }
     }
 
+    fun startShutterLock(delay: Int) {
+        val seconds = try {
+            Interval.parseLockDelay(delay)
+        } catch (error: Exception) {
+            _status.value = _status.value.copy(error = error.message)
+            return
+        }
+        val current = _status.value
+        if (!current.connected || current.transfer) {
+            _status.value = current.copy(error = "Connect to the camera first.")
+            return
+        }
+        if (current.intervalRunning) {
+            _status.value = current.copy(error = "The interval timer is already running.")
+            return
+        }
+        if (!current.showInterval) {
+            _status.value = current.copy(error = "This camera does not list remote still capture.")
+            return
+        }
+        intervalJob?.cancel()
+        _status.value = current.copy(
+            intervalRunning = true,
+            intervalTaken = 0,
+            intervalRemaining = 0,
+            intervalWaitSeconds = seconds,
+            error = null,
+        )
+        intervalJob = scope.launch {
+            try {
+                for (left in seconds downTo 1) {
+                    if (!isActive || !_status.value.connected) return@launch
+                    _status.value = _status.value.copy(intervalWaitSeconds = left)
+                    delay(1000)
+                }
+                _status.value = _status.value.copy(intervalWaitSeconds = 0)
+                var taken = 0
+                while (isActive && _status.value.connected) {
+                    capture()
+                    if (_status.value.error != null) return@launch
+                    taken += 1
+                    _status.value = _status.value.copy(intervalTaken = taken, intervalRemaining = 0)
+                    delay(Interval.LOCK_GAP_MS)
+                }
+            } finally {
+                _status.value = _status.value.copy(
+                    intervalRunning = false,
+                    intervalWaitSeconds = 0,
+                )
+            }
+        }
+    }
+
     fun stopInterval() {
         intervalJob?.cancel()
         intervalJob = null

@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,15 +16,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,7 +47,195 @@ import dev.alpharemote.app.camera.LiveViewAids
 import dev.alpharemote.app.ui.theme.Amber
 import dev.alpharemote.app.ui.theme.Cream
 import dev.alpharemote.app.ui.theme.Ink
+import dev.alpharemote.app.ui.theme.PlexMono
 import kotlin.math.min
+
+@Composable
+fun LiveStage(
+    status: CameraStatus,
+    frame: ByteArray?,
+    lastJpeg: ByteArray?,
+    histogramOn: Boolean,
+    gridOn: Boolean,
+    highlightsOn: Boolean,
+    onToggleHistogram: () -> Unit,
+    onToggleGrid: () -> Unit,
+    onToggleHighlights: () -> Unit,
+    onTouchFocus: (Float, Float) -> Unit,
+    onZoom: (String, String) -> Unit,
+    onReview: () -> Unit,
+    modifier: Modifier,
+) {
+    Box(modifier.background(Ink)) {
+        LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxSize())
+        Row(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                listOfNotNull(
+                    status.model.ifBlank { "Camera" }.replace(" (simulator)", ""),
+                    status.batteryPercent?.let { "$it%" },
+                    if (status.simulator) "Simulator" else null,
+                ).joinToString(" · "),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                color = Cream,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AidChip("Hist", histogramOn, onToggleHistogram)
+                AidChip("Grid", gridOn, onToggleGrid)
+                AidChip("High", highlightsOn, onToggleHighlights)
+            }
+        }
+        if (histogramOn) {
+            CompactHistogram(
+                frame = frame,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 44.dp),
+            )
+        }
+        if (status.recording) {
+            Text(
+                "REC ${formatRecording(status.recordingSeconds)}",
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 44.dp, end = 10.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.error)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        if (status.canZoom) {
+            val zoom = rememberUpdatedState(onZoom)
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ZoomDot("+", "Zoom in", "in", zoom.value)
+                Text(
+                    status.zoomPosition?.takeIf { it >= 0 }?.let { "$it%" } ?: "Zoom",
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = Cream,
+                    fontFamily = PlexMono,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                ZoomDot("−", "Zoom out", "out", zoom.value)
+            }
+        }
+        if (lastJpeg != null) {
+            val thumb = remember(lastJpeg) { BitmapFactory.decodeByteArray(lastJpeg, 0, lastJpeg.size) }
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, Cream, RoundedCornerShape(8.dp))
+                    .clickable(onClick = onReview)
+                    .semantics { contentDescription = "Review last still" },
+            ) {
+                if (thumb != null) {
+                    Image(
+                        thumb.asImageBitmap(),
+                        contentDescription = "Last shot",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+        }
+        val ev = if (status.ev > 0) "+${status.ev}" else status.ev.toString()
+        val mode = status.exposureMode.take(1).ifBlank { "M" }
+        Text(
+            if (status.shootMode == "movie") {
+                "$mode  ${status.shutter}  F${status.aperture}  ISO ${status.iso}"
+            } else {
+                "$mode  ${status.shutter}  F${status.aperture}  ISO ${status.iso}  $ev"
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 10.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Black.copy(alpha = 0.6f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            color = Cream,
+            fontFamily = PlexMono,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+@Composable
+private fun AidChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label.uppercase(),
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .semantics { contentDescription = label },
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else Cream,
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+@Composable
+private fun ZoomDot(mark: String, description: String, direction: String, onZoom: (String, String) -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.6f))
+            .semantics { contentDescription = description }
+            .pointerInput(direction) {
+                detectTapGestures(
+                    onPress = {
+                        onZoom(direction, "start")
+                        tryAwaitRelease()
+                        onZoom(direction, "stop")
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(mark, color = Cream, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun CompactHistogram(frame: ByteArray?, modifier: Modifier) {
+    val counts = remember(frame) {
+        val bitmap = frame?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val values = bitmap?.let { LiveViewAids.histogramFromBitmap(it) } ?: IntArray(LiveViewAids.HISTOGRAM_BINS)
+        bitmap?.recycle()
+        values
+    }
+    HistogramChart(
+        counts = counts,
+        modifier = modifier
+            .size(width = 148.dp, height = 52.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .semantics { contentDescription = "Live view histogram" },
+    )
+}
 
 @Composable
 fun LivePane(
@@ -63,12 +255,25 @@ fun LivePane(
     }
     Box(
         modifier
-            .background(Color.Black)
+            .background(Ink)
             .onSizeChanged { size = it }
-            .pointerInput(status.canTouchAf) {
+            .pointerInput(status.canTouchAf, bitmap) {
                 detectTapGestures { offset ->
                     if (!status.canTouchAf || size.width == 0 || size.height == 0) return@detectTapGestures
-                    onTouchFocus(offset.x / size.width * 100f, offset.y / size.height * 100f)
+                    val image = bitmap
+                    if (image == null) {
+                        onTouchFocus(offset.x / size.width * 100f, offset.y / size.height * 100f)
+                        return@detectTapGestures
+                    }
+                    val fitted = frameRect(
+                        Size(size.width.toFloat(), size.height.toFloat()),
+                        image.width.toFloat(),
+                        image.height.toFloat(),
+                    )
+                    val x = (offset.x - fitted.left) / fitted.width * 100f
+                    val y = (offset.y - fitted.top) / fitted.height * 100f
+                    if (x < 0f || y < 0f || x > 100f || y > 100f) return@detectTapGestures
+                    onTouchFocus(x, y)
                 }
             },
         contentAlignment = Alignment.Center,
@@ -93,7 +298,7 @@ fun LivePane(
         }
         Canvas(Modifier.fillMaxSize()) {
             if (gridOn && bitmap != null) {
-                val fitted = fitRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat())
+                val fitted = frameRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat())
                 val color = Cream.copy(alpha = 0.55f)
                 for (fraction in LiveViewAids.gridFractions()) {
                     val x = fitted.left + fitted.width * fraction
@@ -102,73 +307,6 @@ fun LivePane(
                     drawLine(color, Offset(fitted.left, y), Offset(fitted.left + fitted.width, y), strokeWidth = 2f)
                 }
             }
-        }
-        if (status.canTouchAf) {
-            Text(
-                "Tap to focus",
-                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-@Composable
-fun LiveHistogramPanel(frame: ByteArray?) {
-    val counts = remember(frame) {
-        val bitmap = frame?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        val values = bitmap?.let { LiveViewAids.histogramFromBitmap(it) } ?: IntArray(LiveViewAids.HISTOGRAM_BINS)
-        bitmap?.recycle()
-        values
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .semantics { contentDescription = "Live view histogram" },
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("LUMINANCE HISTOGRAM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("SHADOWS TO HIGHLIGHTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        HistogramChart(
-            counts = counts,
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .fillMaxWidth()
-                .height(72.dp),
-        )
-    }
-}
-
-@Composable
-fun LiveAidBar(
-    gridOn: Boolean,
-    highlightsOn: Boolean,
-    canReview: Boolean,
-    onToggleGrid: () -> Unit,
-    onToggleHighlights: () -> Unit,
-    onReview: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilterChip(
-            selected = gridOn,
-            onClick = onToggleGrid,
-            label = { Text(if (gridOn) "Grid on" else "Grid off") },
-        )
-        FilterChip(
-            selected = highlightsOn,
-            onClick = onToggleHighlights,
-            label = { Text(if (highlightsOn) "Highlights on" else "Highlights off") },
-        )
-        if (canReview) {
-            OutlinedButton(onClick = onReview) { Text("Review last still") }
         }
     }
 }
@@ -236,7 +374,7 @@ private fun HistogramChart(counts: IntArray, modifier: Modifier) {
 
 private data class FittedRect(val left: Float, val top: Float, val width: Float, val height: Float)
 
-private fun fitRect(box: Size, imageWidth: Float, imageHeight: Float): FittedRect {
+private fun frameRect(box: Size, imageWidth: Float, imageHeight: Float): FittedRect {
     if (box.width <= 0f || box.height <= 0f || imageWidth <= 0f || imageHeight <= 0f) {
         return FittedRect(0f, 0f, box.width, box.height)
     }
@@ -262,4 +400,10 @@ private fun highlightBitmap(source: Bitmap): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     bitmap.setPixels(overlay, 0, width, 0, 0, width, height)
     return bitmap
+}
+
+private fun formatRecording(seconds: Int): String {
+    val mins = seconds / 60
+    val rest = seconds % 60
+    return "%02d:%02d".format(mins, rest)
 }

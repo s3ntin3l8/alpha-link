@@ -23,4 +23,16 @@ class IntervalTest {
         assertFalse(Interval.visible(simulator = false, shootMode = "still", availableApis = listOf("startMovieRec")))
         assertTrue(Interval.visible(simulator = false, shootMode = "still", availableApis = listOf("actTakePicture")))
     }
+
+    @Test
+    fun acceptsALockDelayOfThreeFiveOrTen() {
+        assertEquals(3, Interval.parseLockDelay(3))
+        assertEquals(5, Interval.parseLockDelay(5))
+        assertEquals(10, Interval.parseLockDelay(10))
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun rejectsAFourSecondLockDelay() {
+        Interval.parseLockDelay(4)
+    }
 }

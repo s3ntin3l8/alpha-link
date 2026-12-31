@@ -13,17 +13,17 @@ The A7R III does not use Sony's current Camera Remote SDK. That SDK starts at la
 On a computer that has joined the camera network, the app can:
 
 - Find the camera and start remote shooting mode
-- Show live view, with a histogram drawn from the live-view JPEG
-- Turn a rule-of-thirds grid and a highlight warning on or off over that live view
+- Show a large live view, with a compact histogram, grid, and highlight warning over the picture
 - Half-press to focus, then take a still
 - Start and stop movie recording
-- Change exposure mode, shutter speed, aperture, ISO, white balance, color temperature, focus mode, exposure compensation, drive mode, self-timer, flash, wireless flash, movie quality, movie file format, and program shift when the body offers those controls
+- Change ISO, shutter, aperture, exposure compensation, and focus on the shooting screen. White balance, color temperature, drive, self-timer, flash, image quality, and picture transfer stay in Settings, and a control stays hidden when the camera does not list it
 - Tap the live view to set a focus point when the camera lists touch AF
-- Zoom in and out when the body lists `actZoom` and a power-zoom lens is reporting its position
+- Zoom in and out on the live view when the body lists `actZoom` and a power-zoom lens is reporting its position
 - Hold the shutter for bulb, or for a burst when the drive mode is continuous
-- Save the postview JPEG from each single remote still to this computer, keep that preview in the session strip, and open the last saved still full screen
+- Hold the shutter to lock interval shooting. The lock waits 3, 5, or 10 seconds before the first shot, then keeps taking photos until Unlock
+- Save the postview JPEG from each single remote still, and open the last shot from the thumbnail for full-screen review
 - Run an interval timer that repeats the remote shutter while Ctrl w/ Smartphone stays open
-- Save the listed camera settings as a named preset, such as Photo or Video, apply that set with one click, overwrite it, or delete it
+- Save the listed camera settings as a named preset on the compact shooting strip, apply that set with one tap, overwrite it, or delete it
 - Copy pictures from the card when the camera is in Send to Smartphone
 
 A simulator is included so the screen can be tried without the camera. It is labeled and does not fire a real shutter. A second simulator opens the card listing. Presets can be saved and applied on the simulator.
@@ -56,7 +56,7 @@ On the phone, saved files go to Pictures/Alpha Remote or Movies/Alpha Remote. On
 
 The phone app lives in `android/`. It is a native Kotlin app with Material 3. On the camera, open MENU, Network, Ctrl w/ Smartphone, Connection. In the app, scan the QR code on the camera, or touch the phone to the N mark. Android asks you to approve the camera Wi-Fi, then the app connects to `192.168.122.1`. After that join succeeds, Reconnect uses the saved Wi-Fi details. Forget this camera clears them. You can also join that Wi-Fi yourself and connect. The app binds camera traffic to the camera network so Android does not send the commands out over mobile data. NFC needs the camera in shooting mode, with Ctrl w/ Smartphone on. If Imaging Edge Mobile is installed, a tap may open that app instead; open Alpha Remote first, then touch the N mark.
 
-Shutter speed, aperture, ISO, compensation, color temperature, self-timer, movie quality, and program shift are sliders. Color temperature appears only when the camera lists Color Temperature and a Kelvin range. Exposure mode, white balance, focus, drive, and flash are chips you can flick through. The layout puts controls beside the live view on a wide screen and below it on a phone.
+The shooting screen keeps a large live view, Photo/Video, the shutter, and the controls used while shooting. Portrait puts those controls under the live view. Landscape puts the live view on the left and the controls on the right. An unfolded foldable or other wide screen splits live view and controls, without stretching the phone layout. Color temperature appears only when the camera lists Color Temperature and a Kelvin range.
 
 Location linkage is separate from the Wi-Fi remote. On the camera, turn Bluetooth Function on, leave Bluetooth Rmt Ctrl off, and turn Loc. Info. Link Set. on. For the first pairing, open Bluetooth Settings, Pairing. In the app, choose Find camera, then Pair, and allow location and nearby-device access. The app keeps sending the phone location while that link is on, including when you are shooting on the camera body. Stop location ends the Bluetooth session.
 
@@ -68,7 +68,7 @@ Run the unit tests, check the screen snapshots, and build the debug APK:
 bash android/scripts/test-and-apk.sh
 ```
 
-The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing. Save a Photo or Video preset on the simulator and apply it with one click. The live view shows a histogram from the simulator JPEG. Grid and Highlights turn those overlays on. After a still, Review last still opens the saved picture full screen.
+The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. Open the transfer simulator to try the card listing. Save a Photo or Video preset on the compact strip and apply it with one tap. Hist, Grid, and High turn those live-view overlays on. The last-shot thumbnail opens the saved picture full screen. Hold the shutter to lock interval shooting after the chosen delay.
 
 The installable debug APK for this release is `alpha-remote-v0.2.apk` on the GitHub release.
 

@@ -30,3 +30,13 @@ export function intervalVisible(options: {
   if (options.availableApis.length === 0) return true;
   return options.availableApis.includes("actTakePicture");
 }
+
+export const LOCK_DELAYS = [3, 5, 10] as const;
+export type LockDelay = (typeof LOCK_DELAYS)[number];
+export const LOCK_GAP_MS = 400;
+
+export function parseLockDelay(delay: unknown): LockDelay {
+  const seconds = Number(delay);
+  if (seconds === 3 || seconds === 5 || seconds === 10) return seconds;
+  throw new Error("Lock delay must be 3, 5, or 10 seconds.");
+}

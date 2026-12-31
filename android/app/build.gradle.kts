@@ -63,6 +63,18 @@ android {
     }
 }
 
+gradle.taskGraph.whenReady {
+    val releaseTask = allTasks.any { task ->
+        task.name == "assembleRelease" || task.name == "bundleRelease"
+    }
+    if (releaseTask && !hasReleaseSigning) {
+        error(
+            "Release signing is not configured. Set ANDROID_KEYSTORE_FILE, " +
+                "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.",
+        )
+    }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,11 +45,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.alpharemote.app.camera.CameraStatus
 import dev.alpharemote.app.camera.LiveViewAids
+import dev.alpharemote.app.camera.focalLengthLabel
 import dev.alpharemote.app.ui.theme.Amber
 import dev.alpharemote.app.ui.theme.Cream
 import dev.alpharemote.app.ui.theme.Ink
 import dev.alpharemote.app.ui.theme.PlexMono
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LiveStage(
@@ -61,13 +66,14 @@ fun LiveStage(
     onToggleHistogram: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleHighlights: () -> Unit,
+    onHalfPress: (Boolean) -> Unit,
     onTouchFocus: (Float, Float) -> Unit,
     onZoom: (String, String) -> Unit,
     onReview: () -> Unit,
     modifier: Modifier,
 ) {
     Box(modifier.background(Ink)) {
-        LivePane(status, frame, gridOn, highlightsOn, onTouchFocus, Modifier.fillMaxSize())
+        LivePane(status, frame, gridOn, highlightsOn, onHalfPress, onTouchFocus, Modifier.fillMaxSize())
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -137,6 +143,36 @@ fun LiveStage(
                     style = MaterialTheme.typography.labelSmall,
                 )
                 ZoomDot("−", "Zoom out", "out", zoom.value)
+            }
+        } else {
+            var focal by remember { mutableStateOf<String?>(null) }
+            val latestFrame = rememberUpdatedState(frame)
+            LaunchedEffect(Unit) {
+                while (true) {
+                    val jpeg = latestFrame.value
+                    focal = if (jpeg == null) {
+                        null
+                    } else {
+                        withContext(Dispatchers.Default) { focalLengthLabel(jpeg) }
+                    }
+                    delay(400)
+                }
+            }
+            val focalLabel = focal
+            if (focalLabel != null) {
+                Text(
+                    focalLabel,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics { contentDescription = "Focal length $focalLabel" },
+                    color = Cream,
+                    fontFamily = PlexMono,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
         if (lastJpeg != null) {
@@ -243,6 +279,7 @@ fun LivePane(
     frame: ByteArray?,
     gridOn: Boolean,
     highlightsOn: Boolean,
+    onHalfPress: (Boolean) -> Unit,
     onTouchFocus: (Float, Float) -> Unit,
     modifier: Modifier,
 ) {
@@ -253,35 +290,56 @@ fun LivePane(
     val highlightMask = remember(bitmap, highlightsOn) {
         if (!highlightsOn || bitmap == null) null else highlightBitmap(bitmap)
     }
+    val half = rememberUpdatedState(onHalfPress)
+    val touch = rememberUpdatedState(onTouchFocus)
+    val touchAf = rememberUpdatedState(status.canTouchAf)
+    val busy = rememberUpdatedState(status.busy)
+    val latestBitmap = rememberUpdatedState(bitmap)
     Box(
         modifier
             .background(Ink)
             .onSizeChanged { size = it }
-            .pointerInput(status.canTouchAf, bitmap) {
-                detectTapGestures { offset ->
-                    if (!status.canTouchAf || size.width == 0 || size.height == 0) return@detectTapGestures
-                    val image = bitmap
-                    if (image == null) {
-                        onTouchFocus(offset.x / size.width * 100f, offset.y / size.height * 100f)
-                        return@detectTapGestures
-                    }
-                    val fitted = frameRect(
-                        Size(size.width.toFloat(), size.height.toFloat()),
-                        image.width.toFloat(),
-                        image.height.toFloat(),
-                    )
-                    val x = (offset.x - fitted.left) / fitted.width * 100f
-                    val y = (offset.y - fitted.top) / fitted.height * 100f
-                    if (x < 0f || y < 0f || x > 100f || y > 100f) return@detectTapGestures
-                    onTouchFocus(x, y)
-                }
+            .semantics { contentDescription = "Camera live view. Touch the picture to focus." }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { offset ->
+                        if (busy.value || size.width == 0 || size.height == 0) return@detectTapGestures
+                        val image = latestBitmap.value
+                        val x: Float
+                        val y: Float
+                        if (image == null) {
+                            x = offset.x / size.width * 100f
+                            y = offset.y / size.height * 100f
+                        } else {
+                            val fitted = frameRect(
+                                Size(size.width.toFloat(), size.height.toFloat()),
+                                image.width.toFloat(),
+                                image.height.toFloat(),
+                            )
+                            x = (offset.x - fitted.left) / fitted.width * 100f
+                            y = (offset.y - fitted.top) / fitted.height * 100f
+                            if (x < 0f || y < 0f || x > 100f || y > 100f) return@detectTapGestures
+                        }
+                        if (touchAf.value) {
+                            touch.value(x, y)
+                            tryAwaitRelease()
+                            return@detectTapGestures
+                        }
+                        half.value(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            half.value(false)
+                        }
+                    },
+                )
             },
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
             Image(
                 bitmap.asImageBitmap(),
-                contentDescription = "Camera live view",
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
             )

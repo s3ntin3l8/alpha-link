@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,35 +25,54 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.alpharemote.app.camera.CameraPreset
 import dev.alpharemote.app.camera.CameraStatus
 import dev.alpharemote.app.camera.Interval
 import dev.alpharemote.app.camera.LocationLinkStatus
+import dev.alpharemote.app.camera.SimulatorFrame
 import dev.alpharemote.app.ui.theme.PlexMono
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,11 +119,74 @@ internal fun RemoteScreen(
     var settingsOpen by remember { mutableStateOf(false) }
     var lockDelay by remember { mutableIntStateOf(5) }
     var holdHint by remember { mutableStateOf(false) }
-    var saveOpen by remember { mutableStateOf(false) }
+    var presetsOpen by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
+    var openControl by remember { mutableStateOf<String?>(null) }
+    var sliderActivity by remember { mutableIntStateOf(0) }
+    var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var panelBounds by remember { mutableStateOf<Rect?>(null) }
     val movie = status.shootMode == "movie"
     val locked = status.intervalRunning
-    Box(Modifier.fillMaxSize()) {
+    fun noteSliderActivity() {
+        sliderActivity += 1
+    }
+    fun closeControl() {
+        openControl = null
+    }
+    LaunchedEffect(openControl, sliderActivity) {
+        if (openControl == null) return@LaunchedEffect
+        delay(4_000)
+        openControl = null
+    }
+    BackHandler(enabled = reviewOpen || settingsOpen || presetsOpen || openControl != null) {
+        when {
+            reviewOpen -> onCloseReview()
+            settingsOpen -> settingsOpen = false
+            presetsOpen -> {
+                presetsOpen = false
+                presetName = ""
+            }
+            else -> openControl = null
+        }
+    }
+    LaunchedEffect(status.shootMode) {
+        closeControl()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .onGloballyPositioned { rootCoordinates = it }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull { it.changedToDown() } ?: continue
+                        if (openControl == null) continue
+                        noteSliderActivity()
+                        val root = rootCoordinates
+                        val point = if (root != null && root.isAttached) {
+                            root.localToRoot(down.position)
+                        } else {
+                            down.position
+                        }
+                        val bounds = panelBounds
+                        if (bounds != null && bounds.contains(point)) continue
+                        // Close after release so Shoot and Photo/Video keep their place
+                        // until the press that dismissed the scale has finished.
+                        val pointerId = down.id
+                        while (true) {
+                            val next = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = next.changes.firstOrNull { it.id == pointerId } ?: continue
+                            if (!change.pressed) {
+                                closeControl()
+                                break
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
         Column(Modifier.fillMaxSize()) {
             status.error?.let {
                 Text(
@@ -126,6 +210,7 @@ internal fun RemoteScreen(
                         onToggleHistogram = onToggleHistogram,
                         onToggleGrid = onToggleGrid,
                         onToggleHighlights = onToggleHighlights,
+                        onHalfPress = onHalfPress,
                         onTouchFocus = onTouchFocus,
                         onZoom = onZoom,
                         onReview = onReview,
@@ -135,34 +220,56 @@ internal fun RemoteScreen(
                 val controls = @Composable { paneModifier: Modifier ->
                     ShootingControls(
                         status = status,
-                        presets = presets,
                         movie = movie,
                         locked = locked,
                         lockDelay = lockDelay,
                         holdHint = holdHint,
                         wide = wide,
                         portrait = !wide && !landscape,
-                        saveOpen = saveOpen,
-                        presetName = presetName,
-                        onPresetName = { presetName = it.take(40) },
-                        onToggleSave = { saveOpen = !saveOpen },
-                        onSavePreset = {
-                            onSavePreset(presetName)
-                            presetName = ""
-                            saveOpen = false
+                        openControl = openControl,
+                        onOpenControl = { label ->
+                            presetsOpen = false
+                            openControl = label
+                            noteSliderActivity()
                         },
-                        onApplyPreset = onApplyPreset,
-                        onSetting = onSetting,
+                        onCloseControl = { closeControl() },
+                        onPanelBounds = { coordinates ->
+                            panelBounds = if (coordinates.isAttached) coordinates.boundsInRoot() else null
+                        },
+                        onSliderActivity = { noteSliderActivity() },
+                        onSetting = { key, value ->
+                            if (key == "shootMode") closeControl()
+                            onSetting(key, value)
+                        },
                         onLockDelay = { lockDelay = it },
                         onHoldHint = { holdHint = it },
-                        onHalfPress = onHalfPress,
-                        onCapture = onCapture,
-                        onBulb = onBulb,
-                        onBurst = onBurst,
-                        onRecording = onRecording,
+                        onCapture = {
+                            closeControl()
+                            onCapture()
+                        },
+                        onBulb = { pressed ->
+                            closeControl()
+                            onBulb(pressed)
+                        },
+                        onBurst = { pressed ->
+                            closeControl()
+                            onBurst(pressed)
+                        },
+                        onRecording = { recording ->
+                            closeControl()
+                            onRecording(recording)
+                        },
                         onStartLock = onStartLock,
                         onStopInterval = onStopInterval,
-                        onSettings = { settingsOpen = true },
+                        onSettings = {
+                            presetsOpen = false
+                            settingsOpen = true
+                        },
+                        onPresets = {
+                            closeControl()
+                            settingsOpen = false
+                            presetsOpen = true
+                        },
                         modifier = paneModifier,
                     )
                 }
@@ -180,6 +287,38 @@ internal fun RemoteScreen(
                         controls(Modifier.fillMaxWidth())
                     }
                 }
+            }
+        }
+        if (presetsOpen) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    presetsOpen = false
+                    presetName = ""
+                },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                PresetsSheet(
+                    presets = presets,
+                    presetName = presetName,
+                    enabled = !status.busy && !locked,
+                    onPresetName = { presetName = it.take(40) },
+                    onSavePreset = {
+                        onSavePreset(presetName)
+                        presetName = ""
+                    },
+                    onApplyPreset = { preset ->
+                        onApplyPreset(preset)
+                        presetsOpen = false
+                        presetName = ""
+                    },
+                    onOverwritePreset = onOverwritePreset,
+                    onDeletePreset = onDeletePreset,
+                    onClose = {
+                        presetsOpen = false
+                        presetName = ""
+                    },
+                )
             }
         }
         if (settingsOpen) {
@@ -223,23 +362,20 @@ internal fun RemoteScreen(
 @Composable
 private fun ShootingControls(
     status: CameraStatus,
-    presets: List<CameraPreset>,
     movie: Boolean,
     locked: Boolean,
     lockDelay: Int,
     holdHint: Boolean,
     wide: Boolean,
     portrait: Boolean,
-    saveOpen: Boolean,
-    presetName: String,
-    onPresetName: (String) -> Unit,
-    onToggleSave: () -> Unit,
-    onSavePreset: () -> Unit,
-    onApplyPreset: (CameraPreset) -> Unit,
+    openControl: String?,
+    onOpenControl: (String) -> Unit,
+    onCloseControl: () -> Unit,
+    onPanelBounds: (LayoutCoordinates) -> Unit,
+    onSliderActivity: () -> Unit,
     onSetting: (String, String) -> Unit,
     onLockDelay: (Int) -> Unit,
     onHoldHint: (Boolean) -> Unit,
-    onHalfPress: (Boolean) -> Unit,
     onCapture: () -> Unit,
     onBulb: (Boolean) -> Unit,
     onBurst: (Boolean) -> Unit,
@@ -247,9 +383,15 @@ private fun ShootingControls(
     onStartLock: (Int) -> Unit,
     onStopInterval: () -> Unit,
     onSettings: () -> Unit,
+    onPresets: () -> Unit,
     modifier: Modifier,
 ) {
     val enabled = !status.busy && !locked
+    val tiles = exposureTiles(status, onSetting)
+    val openTile = tiles.firstOrNull { it.label == openControl && it.options.size > 1 }
+    LaunchedEffect(openControl, openTile == null, enabled) {
+        if (openControl != null && (openTile == null || !enabled)) onCloseControl()
+    }
     Column(
         modifier.then(if (portrait) Modifier else Modifier.fillMaxHeight()).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -265,80 +407,35 @@ private fun ShootingControls(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            presets.forEach { preset ->
-                FilterChip(
-                    selected = false,
-                    onClick = { if (enabled) onApplyPreset(preset) },
-                    enabled = enabled,
-                    label = { Text(preset.name) },
-                )
-            }
-            FilterChip(selected = saveOpen, onClick = onToggleSave, enabled = enabled, label = { Text("Save") })
-        }
-        if (saveOpen) {
-            OutlinedTextField(
-                value = presetName,
-                onValueChange = onPresetName,
-                label = { Text("Name") },
-                placeholder = { Text("Photo or Video") },
+        if (openTile != null) {
+            ExposurePanel(
+                tile = openTile,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                onClose = onCloseControl,
+                onPanelBounds = onPanelBounds,
+                onSliderActivity = onSliderActivity,
             )
-            Button(onClick = onSavePreset, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                Text("Save current settings")
-            }
-        }
-        if (movie) {
+        } else if (portrait || movie) {
             ValueTiles(
                 portrait = portrait,
-                items = buildList {
-                    add(Tile("ISO", status.iso, status.isos) { onSetting("iso", it) })
-                    add(Tile("Shutter", status.shutter, status.shutters) { onSetting("shutter", it) })
-                    add(Tile("Aperture", status.aperture, status.apertures) { onSetting("aperture", it) })
-                    add(Tile("EV", compensationLabel(status.ev), evChoices(status)) { onSetting("ev", it) })
-                    add(Tile("Focus", status.focusMode, status.focusModes) { onSetting("focusMode", it) })
-                    if (status.movieQualities.isNotEmpty()) {
-                        add(Tile("Quality", status.movieQuality, status.movieQualities) { onSetting("movieQuality", it) })
-                    }
-                    if (status.showMovieFileFormat) {
-                        add(Tile("Format", status.movieFileFormat, status.movieFileFormats) { onSetting("movieFileFormat", it) })
-                    }
-                },
+                items = tiles,
                 enabled = enabled,
-            )
-        } else if (portrait) {
-            ValueTiles(
-                portrait = true,
-                items = listOf(
-                    Tile("ISO", status.iso, status.isos) { onSetting("iso", it) },
-                    Tile("Shutter", status.shutter, status.shutters) { onSetting("shutter", it) },
-                    Tile("Aperture", status.aperture, status.apertures) { onSetting("aperture", it) },
-                    Tile("EV", compensationLabel(status.ev), evChoices(status)) { onSetting("ev", it) },
-                    Tile("Focus", status.focusMode, status.focusModes) { onSetting("focusMode", it) },
-                ),
-                enabled = enabled,
+                onOpen = onOpenControl,
             )
         } else {
-            RailChoice("ISO", status.iso, status.isos, enabled, compact = !wide) { onSetting("iso", it) }
-            RailChoice("Shutter", status.shutter, status.shutters, enabled, compact = !wide) { onSetting("shutter", it) }
-            RailChoice("Aperture", status.aperture, status.apertures, enabled, compact = !wide) { onSetting("aperture", it) }
-            RailChoice("EV", status.ev.toString(), evChoices(status), enabled, compact = !wide) { onSetting("ev", it) }
-            RailChoice("Focus", status.focusMode, status.focusModes, enabled, compact = !wide) { onSetting("focusMode", it) }
+            tiles.filter { it.options.isNotEmpty() }.forEach { tile ->
+                RailChoice(tile, enabled, compact = !wide) { onOpenControl(tile.label) }
+            }
         }
         }
-        if (!movie) {
+        if (!movie && openTile == null) {
             Text(
                 when {
                     locked && status.intervalWaitSeconds > 0 -> "Locked · wait ${status.intervalWaitSeconds}s"
                     locked -> "Locked · waited ${lockDelay}s · ${status.intervalTaken} shots · tap Unlock to stop"
                     holdHint -> "Lock interval after delay"
-                    portrait -> "Hold shutter to lock interval · delay 3 / 5 / 10s"
-                    else -> "Hold to lock · delay ${lockDelay}s"
+                    portrait -> "Hold Shoot to repeat shots · delay 3 / 5 / 10s"
+                    else -> "Hold Shoot to repeat · delay ${lockDelay}s"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -370,33 +467,64 @@ private fun ShootingControls(
             onStartLock = onStartLock,
             onStopInterval = onStopInterval,
             onSettings = onSettings,
+            onPresets = onPresets,
+            stacked = !portrait && !wide,
         )
-        if (portrait || wide) HoldFocus(status.busy, onHalfPress)
     }
 }
 
 private data class Tile(
     val label: String,
     val value: String,
+    val display: String,
     val options: List<String>,
+    val ordered: Boolean,
     val onSelect: (String) -> Unit,
 )
 
+private fun exposureTiles(
+    status: CameraStatus,
+    onSetting: (String, String) -> Unit,
+): List<Tile> = buildList {
+    add(Tile("ISO", status.iso, status.iso, status.isos, ordered = true) { onSetting("iso", it) })
+    add(Tile("Shutter", status.shutter, status.shutter, status.shutters, ordered = true) { onSetting("shutter", it) })
+    add(Tile("Aperture", status.aperture, status.aperture, status.apertures, ordered = true) { onSetting("aperture", it) })
+    add(
+        Tile("EV", status.ev.toString(), compensationLabel(status.ev), evChoices(status), ordered = true) {
+            onSetting("ev", it)
+        },
+    )
+    add(Tile("Focus", status.focusMode, status.focusMode, status.focusModes, ordered = false) { onSetting("focusMode", it) })
+}
+
 @Composable
-private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
+private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean, onOpen: (String) -> Unit) {
     val visible = items.filter { it.options.isNotEmpty() }
-    if (portrait) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            visible.forEach { tile ->
-                CompactTile(tile, enabled, Modifier.weight(1f))
-            }
-        }
-    } else {
+    if (visible.isEmpty()) return
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val valueStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = PlexMono)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 6.dp
+        val needed = with(density) {
+            visible.maxOf { tile ->
+                maxOf(
+                    measurer.measure(tile.label.uppercase(), labelStyle, maxLines = 1).size.width,
+                    measurer.measure(tile.display, valueStyle, maxLines = 1).size.width,
+                )
+            }.toDp()
+        } + 12.dp
+        // Portrait keeps one row of exposure tiles when they fit. A larger font
+        // can make a five-wide row too narrow.
+        val maxColumns = if (portrait) visible.size.coerceAtMost(5) else 2
+        val fit = ((maxWidth + gap) / (needed + gap)).toInt().coerceAtLeast(1)
+        val columns = fit.coerceAtMost(maxColumns).coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            visible.chunked(2).forEach { row ->
+            visible.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { tile -> CompactTile(tile, enabled, Modifier.weight(1f)) }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    row.forEach { tile -> CompactTile(tile, enabled, Modifier.weight(1f)) { onOpen(tile.label) } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -404,47 +532,168 @@ private fun ValueTiles(portrait: Boolean, items: List<Tile>, enabled: Boolean) {
 }
 
 @Composable
-private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier) {
-    var index = tile.options.indexOf(tile.value).let { if (it >= 0) it else tile.options.indexOfFirst { option -> option == tile.value } }
-    if (index < 0) index = 0
+private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     Column(
         modifier
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && tile.options.size > 1) {
-                val next = tile.options[(index + 1) % tile.options.size]
-                tile.onSelect(next)
-            }
+            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(tile.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(tile.value, fontFamily = PlexMono, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            tile.label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            tile.display,
+            fontFamily = PlexMono,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun RailChoice(
-    label: String,
-    value: String,
-    options: List<String>,
+    tile: Tile,
     enabled: Boolean,
     compact: Boolean = false,
-    onSelect: (String) -> Unit,
+    onOpen: () -> Unit,
 ) {
-    if (options.isEmpty()) return
-    val index = options.indexOf(value).coerceAtLeast(0)
+    if (tile.options.isEmpty()) return
     Row(
         Modifier
             .fillMaxWidth()
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && options.size > 1) {
-                onSelect(options[(index + 1) % options.size])
-            }
+            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(if (label == "EV") compensationLabel(value.toIntOrNull() ?: 0) else value, fontFamily = PlexMono)
+        Text(tile.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tile.display, fontFamily = PlexMono)
+    }
+}
+
+@Composable
+private fun ExposurePanel(
+    tile: Tile,
+    enabled: Boolean,
+    onClose: () -> Unit,
+    onPanelBounds: (LayoutCoordinates) -> Unit,
+    onSliderActivity: () -> Unit,
+) {
+    val known = tile.options.indexOf(tile.value)
+    val selected = known.coerceAtLeast(0)
+    var draft by remember(tile.label, tile.value, tile.options) { mutableFloatStateOf(selected.toFloat()) }
+    var moved by remember(tile.label) { mutableStateOf(false) }
+    var sent by remember(tile.label) { mutableStateOf<String?>(null) }
+    val index = draft.roundToInt().coerceIn(0, tile.options.lastIndex)
+    val shown = if (!moved && known < 0) tile.value else tile.options.getOrElse(index) { tile.value }
+    val shownLabel = if (tile.label == "EV") compensationLabel(shown.toIntOrNull() ?: 0) else shown
+    val latestTile = rememberUpdatedState(tile)
+    val latestDraft = rememberUpdatedState(draft)
+    val latestEnabled = rememberUpdatedState(enabled)
+    val latestMoved = rememberUpdatedState(moved)
+    val latestSent = rememberUpdatedState(sent)
+    DisposableEffect(tile.label) {
+        onDispose {
+            val current = latestTile.value
+            val next = current.options.getOrNull(latestDraft.value.roundToInt().coerceIn(0, current.options.lastIndex))
+                ?: return@onDispose
+            val commit = exposureScaleCommit(
+                ordered = current.ordered,
+                enabled = latestEnabled.value,
+                moved = latestMoved.value,
+                draft = next,
+                current = current.value,
+                alreadySent = latestSent.value,
+            ) ?: return@onDispose
+            current.onSelect(commit)
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned(onPanelBounds)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClose)
+                .semantics { contentDescription = "Close ${tile.label}" },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                tile.label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(shownLabel, fontFamily = PlexMono, style = MaterialTheme.typography.titleMedium)
+                Text("Done", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (tile.ordered) {
+            Slider(
+                value = draft.coerceIn(0f, tile.options.lastIndex.coerceAtLeast(1).toFloat()),
+                onValueChange = {
+                    onSliderActivity()
+                    moved = true
+                    sent = null
+                    draft = it.roundToInt().toFloat()
+                },
+                onValueChangeFinished = {
+                    onSliderActivity()
+                    val next = tile.options[draft.roundToInt().coerceIn(0, tile.options.lastIndex)]
+                    val commit = exposureScaleCommit(
+                        ordered = tile.ordered,
+                        enabled = enabled,
+                        moved = moved,
+                        draft = next,
+                        current = tile.value,
+                        alreadySent = sent,
+                    )
+                    if (commit != null) {
+                        sent = commit
+                        tile.onSelect(commit)
+                    }
+                },
+                valueRange = 0f..tile.options.lastIndex.coerceAtLeast(1).toFloat(),
+                steps = (tile.options.size - 2).coerceAtLeast(0),
+                enabled = enabled && tile.options.size > 1,
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                tile.options.forEach { option ->
+                    FilterChip(
+                        selected = option == tile.value,
+                        onClick = {
+                            if (enabled && option != tile.value) tile.onSelect(option)
+                            onClose()
+                        },
+                        enabled = enabled,
+                        label = { Text(option) },
+                        modifier = Modifier.height(32.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -463,6 +712,8 @@ private fun ShutterRow(
     onStartLock: (Int) -> Unit,
     onStopInterval: () -> Unit,
     onSettings: () -> Unit,
+    onPresets: () -> Unit,
+    stacked: Boolean,
 ) {
     val latest = rememberUpdatedState(status)
     val capture = rememberUpdatedState(onCapture)
@@ -473,11 +724,18 @@ private fun ShutterRow(
     val stop = rememberUpdatedState(onStopInterval)
     val delaySeconds = rememberUpdatedState(lockDelay)
     val hint = rememberUpdatedState(onHoldHint)
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val label = when {
+        locked -> "Unlock"
+        status.countdown != null -> status.countdown.toString()
+        status.shootMode == "movie" && status.recording -> "Stop"
+        status.shootMode == "movie" -> "Rec"
+        holdHint -> "Hold"
+        status.bulbReady -> "Hold"
+        status.burstReady -> "Burst"
+        status.selfTimer > 0 -> "${status.selfTimer}s"
+        else -> "Shoot"
+    }
+    val modes = @Composable {
         Row(
             Modifier
                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(20.dp))
@@ -490,17 +748,8 @@ private fun ShutterRow(
                 if (status.shootMode != "movie" && !status.busy && !locked) onSetting("shootMode", "movie")
             }
         }
-        val label = when {
-            locked -> "Unlock"
-            status.countdown != null -> status.countdown.toString()
-            status.shootMode == "movie" && status.recording -> "Stop"
-            status.shootMode == "movie" -> "Rec"
-            holdHint -> "Hold"
-            status.bulbReady -> "Hold"
-            status.burstReady -> "Burst"
-            status.selfTimer > 0 -> "${status.selfTimer}s"
-            else -> "Shoot"
-        }
+    }
+    val shutter = @Composable {
         Box(
             Modifier
                 .size(76.dp)
@@ -555,19 +804,54 @@ private fun ShutterRow(
                 color = if (status.shootMode == "movie") MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
             )
         }
-        Box(
-            Modifier
-                .size(44.dp)
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape)
-                .clickable(onClick = onSettings)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Settings"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("⚙", color = MaterialTheme.colorScheme.onSurface)
+    }
+    val icons = @Composable {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Icons.Filled.Bookmarks, "Presets", onPresets)
+            RoundIconButton(Icons.Filled.Settings, "Settings", onSettings)
         }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 360.dp || fontScale > 1.2f
+        if (stacked || narrow) {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                modes()
+                shutter()
+                icons()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                modes()
+                shutter()
+                icons()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape)
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -585,26 +869,77 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HoldFocus(busy: Boolean, onHalfPress: (Boolean) -> Unit) {
-    val half = rememberUpdatedState(onHalfPress)
-    Text(
-        "Hold to focus",
-        modifier = Modifier
-            .semantics { contentDescription = "Hold to focus" }
-            .pointerInput(busy) {
-                detectTapGestures(
-                    onPress = {
-                        if (!busy) {
-                            half.value(true)
-                            tryAwaitRelease()
-                            half.value(false)
-                        }
-                    },
-                )
-            },
-        color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.bodySmall,
-    )
+private fun PresetsSheet(
+    presets: List<CameraPreset>,
+    presetName: String,
+    enabled: Boolean,
+    onPresetName: (String) -> Unit,
+    onSavePreset: () -> Unit,
+    onApplyPreset: (CameraPreset) -> Unit,
+    onOverwritePreset: (String) -> Unit,
+    onDeletePreset: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Presets", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Save the current camera settings, or recall a set saved on this phone.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = presetName,
+            onValueChange = onPresetName,
+            label = { Text("Name") },
+            placeholder = { Text("Photo or Video") },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Button(
+            onClick = onSavePreset,
+            enabled = enabled && presetName.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Save current settings")
+        }
+        if (presets.isEmpty()) {
+            Text(
+                "No presets saved yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        presets.forEach { preset ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(preset.name, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onApplyPreset(preset) }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Text("Recall")
+                    }
+                    OutlinedButton(onClick = { onOverwritePreset(preset.id) }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Text("Overwrite")
+                    }
+                    OutlinedButton(
+                        onClick = { onDeletePreset(preset.id) },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Delete")
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text("Close")
+        }
+    }
 }
 
 @Composable
@@ -641,7 +976,29 @@ private fun SettingsSheet(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (status.simulator) {
+            ChoiceRow("Camera orientation", status.frameOrientation, SimulatorFrame.orientations, enabled) {
+                onSetting("frameOrientation", it)
+            }
+            Text(
+                if (status.shootMode == "movie") {
+                    "Simulator only. Landscape is 16:9 and portrait is 9:16."
+                } else {
+                    "Simulator only. Landscape is 3:2 and portrait is 2:3."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         ChoiceRow("Exposure mode", status.exposureMode, status.exposureModes, enabled) { onSetting("exposureMode", it) }
+        if (status.shootMode == "movie") {
+            ChoiceRow("Movie quality", status.movieQuality, status.movieQualities, enabled) { onSetting("movieQuality", it) }
+            if (status.showMovieFileFormat) {
+                ChoiceRow("Movie file format", status.movieFileFormat, status.movieFileFormats, enabled) {
+                    onSetting("movieFileFormat", it)
+                }
+            }
+        }
         ChoiceRow("White balance", status.whiteBalance, status.whiteBalances, enabled) { onSetting("whiteBalance", it) }
         if (status.showColorTemperature) {
             KelvinSlider(

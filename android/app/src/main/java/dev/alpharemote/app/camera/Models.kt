@@ -13,6 +13,7 @@ data class CameraStatus(
     val host: String = "",
     val cameraStatus: String = "NotReady",
     val shootMode: String = "still",
+    val frameOrientation: String = "Landscape",
     val exposureMode: String = "Manual",
     val iso: String = "100",
     val shutter: String = "1/125",
@@ -79,11 +80,7 @@ data class CameraStatus(
         get() = simulator || availableApis.contains("setTouchAFPosition")
 
     val canZoom: Boolean
-        get() = simulator || (
-            availableApis.contains("actZoom") &&
-                (zoomNumberBox ?: -1) >= 1 &&
-                (zoomPosition ?: -1) >= 0
-            )
+        get() = zoomControlVisible(simulator, availableApis, zoomNumberBox, zoomPosition)
 
     val showProgramShift: Boolean
         get() = exposureMode.contains("program", ignoreCase = true) && programShiftMax > programShiftMin

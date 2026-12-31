@@ -104,8 +104,15 @@ class Simulator {
         return status.copy(captures = captures.toList())
     }
 
-    fun frame(captured: Boolean = false, width: Int = 640, height: Int = 360): ByteArray {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    fun frame(captured: Boolean = false, width: Int? = null, height: Int? = null): ByteArray {
+        val size = if (width != null && height != null) {
+            width to height
+        } else {
+            SimulatorFrame.size(status.frameOrientation, status.shootMode)
+        }
+        val frameWidth = size.first
+        val frameHeight = size.second
+        val bitmap = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val t = (System.currentTimeMillis() - startedAt) / 1000f
@@ -113,7 +120,11 @@ class Simulator {
         paint.color = if (status.focusStatus == "Focused") Color.rgb(120, 220, 120) else Color.rgb(230, 210, 90)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 3f
-        canvas.drawRect(292f, 148f, 348f, 188f, paint)
+        val boxW = frameWidth * 56f / 640f
+        val boxH = frameHeight * 40f / 360f
+        val left = (frameWidth - boxW) / 2f
+        val top = (frameHeight - boxH) / 2f
+        canvas.drawRect(left, top, left + boxW, top + boxH, paint)
         paint.style = Paint.Style.FILL
         paint.color = Color.rgb(244, 236, 210)
         paint.textSize = 22f
@@ -121,7 +132,7 @@ class Simulator {
         canvas.drawText(
             "${status.exposureMode.take(1)}  ${status.shutter}  F${status.aperture}  ISO ${status.iso}",
             16f,
-            height - 18f,
+            frameHeight - 18f,
             paint,
         )
         if (status.recording) {
@@ -130,7 +141,7 @@ class Simulator {
         }
         if (captured) {
             paint.color = Color.argb(70, 255, 255, 255)
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            canvas.drawRect(0f, 0f, frameWidth.toFloat(), frameHeight.toFloat(), paint)
         }
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out)
@@ -142,8 +153,8 @@ class Simulator {
         val width = bitmap.width
         val height = bitmap.height
         val pixels = IntArray(width * height)
-        val sunX = 470f + sin(t * 0.15f) * 18f
-        val sunY = 78f
+        val sunX = width * (470f / 640f) + sin(t * 0.15f) * 18f
+        val sunY = height * (78f / 360f)
         val horizon = height * 210f / 360f
         for (y in 0 until height) {
             for (x in 0 until width) {
@@ -215,6 +226,7 @@ class Simulator {
                 recording = if (value == "still") false else status.recording,
                 cameraStatus = if (value == "still") "IDLE" else status.cameraStatus,
             )
+            "frameOrientation" -> status.copy(frameOrientation = SimulatorFrame.normalize(value))
             else -> status
         }
     }

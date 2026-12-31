@@ -3,6 +3,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+bash "$(dirname "$0")/test-apk-cert-sha256.sh"
 
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [ -z "$sdk" ] && [ -d /home/ubuntu/Android/Sdk ]; then

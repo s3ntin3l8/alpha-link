@@ -62,9 +62,14 @@ fi
 certs="$("$apksigner" verify --print-certs "$apk")"
 printf '%s\n' "$certs"
 expected_sha256="51ae10b24e4b01edafdc57f9dfa793807658d8b4be3cc3b614725b93d1838e95"
-actual_sha256="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+# apksigner before build-tools 37 prints "Signer #1 certificate SHA-256 digest:".
+# Build-tools 37 labels the same digest by scheme, for example "V2 Signer: certificate SHA-256 digest:".
+if ! actual_sha256="$(printf '%s\n' "$certs" | bash "$root/scripts/apk-cert-sha256.sh")"; then
+  echo "Release APK certificate SHA-256 is missing or ambiguous, expected $expected_sha256." >&2
+  exit 1
+fi
 if [ "$actual_sha256" != "$expected_sha256" ]; then
-  echo "Release APK certificate SHA-256 is ${actual_sha256:-missing}, expected $expected_sha256." >&2
+  echo "Release APK certificate SHA-256 is ${actual_sha256}, expected $expected_sha256." >&2
   exit 1
 fi
 

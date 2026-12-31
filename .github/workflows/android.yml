@@ -40,7 +40,7 @@ jobs:
             echo "Release signing secrets are missing." >&2
             exit 1
           fi
-          keystore="$RUNNER_TEMP/alpha-remote-release.jks"
+          keystore="$RUNNER_TEMP/release.keystore"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
           export ANDROID_KEYSTORE_FILE="$keystore"
           bash android/scripts/assemble-release.sh

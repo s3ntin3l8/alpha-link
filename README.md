@@ -74,7 +74,7 @@ From the next release onward, phone installs use the signed release APK on the G
 
 The current GitHub release still offers `alpha-remote-v0.3.1.apk`, which is the earlier debug-signed build.
 
-Build the signed release APK with the release keystore. The keystore stays outside the repository. Local builds read `~/.config/alpha-remote/signing.env`, and GitHub Actions reads the repository signing secrets.
+Build the signed release APK with the release keystore. The keystore stays outside the repository, in `~/.android/alpha-remote-release/release.keystore`, with the passwords in `~/.android/alpha-remote-release/credentials.env`. GitHub Actions reads the repository signing secrets.
 
 ```bash
 bash android/scripts/assemble-release.sh

@@ -51,4 +51,5 @@ android/.kotlin/
 *.jks
 *.keystore
 signing.env
+credentials.env
 !releases/*.apk

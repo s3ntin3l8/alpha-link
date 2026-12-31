@@ -3,9 +3,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-signing_env="${ALPHA_REMOTE_SIGNING_ENV:-$HOME/.config/alpha-remote/signing.env}"
+signing_dir="${ALPHA_REMOTE_SIGNING_DIR:-$HOME/.android/alpha-remote-release}"
+signing_env="${ALPHA_REMOTE_SIGNING_ENV:-$signing_dir/credentials.env}"
 
-if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
   if [ -f "$signing_env" ]; then
     set -a
     # shellcheck disable=SC1090
@@ -14,8 +15,13 @@ if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" 
   fi
 fi
 
-if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ ! -f "$ANDROID_KEYSTORE_FILE" ]; then
-  echo "Release keystore not found. Set ANDROID_KEYSTORE_FILE or create $signing_env." >&2
+if [ -z "${ANDROID_KEYSTORE_FILE:-}" ]; then
+  ANDROID_KEYSTORE_FILE="$signing_dir/release.keystore"
+  export ANDROID_KEYSTORE_FILE
+fi
+
+if [ ! -f "$ANDROID_KEYSTORE_FILE" ]; then
+  echo "Release keystore not found at $ANDROID_KEYSTORE_FILE." >&2
   exit 1
 fi
 if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then

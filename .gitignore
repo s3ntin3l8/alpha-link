@@ -48,4 +48,8 @@ android/local.properties
 android/.kotlin/
 *.apk
 *.aab
+*.jks
+*.keystore
+signing.env
+credentials.env
 !releases/*.apk

@@ -68,11 +68,21 @@ Run the unit tests, check the screen snapshots, and build the debug APK:
 bash android/scripts/test-and-apk.sh
 ```
 
-The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. On the simulator, Settings can switch the live frame between landscape and portrait. Open the transfer simulator to try the card listing. Save a Photo or Video preset from the presets button and recall it from that sheet. Touch the live view to focus. Hist, Grid, and High turn those live-view overlays on. The last-shot thumbnail opens the saved picture full screen. Hold the shutter to lock interval shooting after the chosen delay.
+The same checks run on pushes to `main`. The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. That debug build is for local development. It is signed with the machine debug certificate, which changes from one build machine to another. The simulator buttons work without the camera. On the simulator, Settings can switch the live frame between landscape and portrait. Open the transfer simulator to try the card listing. Save a Photo or Video preset from the presets button and recall it from that sheet. Touch the live view to focus. Hist, Grid, and High turn those live-view overlays on. The last-shot thumbnail opens the saved picture full screen. Hold the shutter to lock interval shooting after the chosen delay.
 
-The installable debug APK for this release is `alpha-remote-v0.3.1.apk` on the GitHub release.
+From the next release onward, phone installs use the signed release APK on the GitHub release. Those APKs are signed with the same certificate, SHA-256 `51:AE:10:B2:4E:4B:01:ED:AF:DC:57:F9:DF:A7:93:80:76:58:D8:B4:BE:3C:C3:B6:14:72:5B:93:D1:83:8E:95`. Releases through `v0.3.1` were each signed with a different debug certificate, so Android rejects an update over one of those installs. Uninstall Alpha Remote once, then install the next signed release. Later releases update in place, including through Obtainium.
 
-To build the APK without the tests:
+The current GitHub release still offers `alpha-remote-v0.3.1.apk`, which is the earlier debug-signed build.
+
+Build the signed release APK with the release keystore. The keystore stays outside the repository, in `~/.android/alpha-remote-release/release.keystore`, with the passwords in `~/.android/alpha-remote-release/credentials.env`. GitHub Actions reads the repository signing secrets.
+
+```bash
+bash android/scripts/assemble-release.sh
+```
+
+The signed APK is written to `android/app/build/outputs/apk/release/app-release.apk`. Publish it by attaching that file to the GitHub release under the release filename. A push to `main` also stores the same signed APK as the Actions artifact `alpha-remote-release-apk`. That artifact needs a GitHub login and expires, so download it and attach it to the release, or build locally and upload the APK.
+
+To build the debug APK without the tests:
 
 ```bash
 cd android

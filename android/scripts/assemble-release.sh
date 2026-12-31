@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Build the signed release APK that GitHub releases publish for phone installs.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+signing_env="${ALPHA_REMOTE_SIGNING_ENV:-$HOME/.config/alpha-remote/signing.env}"
+
+if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+  if [ -f "$signing_env" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    source "$signing_env"
+    set +a
+  fi
+fi
+
+if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] || [ ! -f "$ANDROID_KEYSTORE_FILE" ]; then
+  echo "Release keystore not found. Set ANDROID_KEYSTORE_FILE or create $signing_env." >&2
+  exit 1
+fi
+if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+  echo "Release signing passwords are missing. Set ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD." >&2
+  exit 1
+fi
+
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [ -z "$sdk" ] && [ -d /home/ubuntu/Android/Sdk ]; then
+  sdk=/home/ubuntu/Android/Sdk
+fi
+if [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+  echo "Android SDK not found. Set ANDROID_HOME to the SDK directory." >&2
+  exit 1
+fi
+export ANDROID_HOME="$sdk"
+export ANDROID_SDK_ROOT="$sdk"
+
+cd "$root"
+if [ -w "$root" ]; then
+  printf 'sdk.dir=%s\n' "$sdk" > local.properties
+fi
+
+./gradlew --no-daemon :app:assembleRelease
+
+apk="app/build/outputs/apk/release/app-release.apk"
+if [ ! -f "$apk" ]; then
+  echo "Signed release APK was not produced at $apk" >&2
+  exit 1
+fi
+
+apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort | tail -n 1 || true)"
+if [ -z "$apksigner" ]; then
+  echo "apksigner not found under $sdk/build-tools" >&2
+  exit 1
+fi
+
+certs="$("$apksigner" verify --print-certs "$apk")"
+printf '%s\n' "$certs"
+if printf '%s\n' "$certs" | grep -q 'CN=Android Debug'; then
+  echo "Release APK is signed with a debug certificate." >&2
+  exit 1
+fi
+
+echo "Release APK: $root/$apk"
+ls -lh "$apk"

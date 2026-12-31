@@ -70,7 +70,7 @@ bash android/scripts/test-and-apk.sh
 
 The same checks run on pushes to `main`. The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install that debug build on the phone. The simulator buttons work without the camera. On the simulator, Settings can switch the live frame between landscape and portrait. Open the transfer simulator to try the card listing. Save a Photo or Video preset from the presets button and recall it from that sheet. Touch the live view to focus. Hist, Grid, and High turn those live-view overlays on. The last-shot thumbnail opens the saved picture full screen. Hold the shutter to lock interval shooting after the chosen delay.
 
-The installable debug APK for this release is `alpha-remote-v0.3.apk` on the GitHub release.
+The installable debug APK for this release is `alpha-remote-v0.3.1.apk` on the GitHub release.
 
 To build the APK without the tests:
 

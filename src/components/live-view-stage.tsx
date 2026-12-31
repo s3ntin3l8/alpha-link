@@ -48,6 +48,7 @@ export function LiveViewStage({
   onZoomStop,
   readout,
   statusLabel,
+  readoutAtTop = false,
 }: {
   src: string;
   canTouchAf: boolean;
@@ -68,6 +69,7 @@ export function LiveViewStage({
   onZoomStop: (direction: "in" | "out") => void;
   readout: string;
   statusLabel: string;
+  readoutAtTop?: boolean;
 }) {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -85,6 +87,7 @@ export function LiveViewStage({
       if (!image.naturalWidth || !image.naturalHeight) return;
 
       const box = overlay.getBoundingClientRect();
+      const imageBox = image.getBoundingClientRect();
       const width = Math.max(1, Math.round(box.width));
       const height = Math.max(1, Math.round(box.height));
       if (overlay.width !== width || overlay.height !== height) {
@@ -95,7 +98,12 @@ export function LiveViewStage({
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
 
-      const frame = frameRect(width, height, image.naturalWidth, image.naturalHeight);
+      const frame = {
+        x: imageBox.left - box.left,
+        y: imageBox.top - box.top,
+        width: imageBox.width,
+        height: imageBox.height,
+      };
       const sample = sampleRef.current ?? document.createElement("canvas");
       sampleRef.current = sample;
       const sampleWidth = Math.min(image.naturalWidth, 320);
@@ -174,16 +182,18 @@ export function LiveViewStage({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-background">
-      {/* Live view is a same-origin MJPEG stream from the local camera session. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        ref={imageRef}
-        src={src}
-        alt="Camera live view"
-        className="max-h-full max-w-full object-contain"
-        onClick={handleClick}
-      />
+    <div className="relative h-full min-h-0 w-full overflow-hidden bg-background">
+      <div className={`absolute flex items-center justify-center ${readoutAtTop ? "inset-3" : "inset-0"}`}>
+        {/* Live view is a same-origin MJPEG stream from the local camera session. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          ref={imageRef}
+          src={src}
+          alt="Camera live view"
+          className="max-h-full max-w-full object-contain"
+          onClick={handleClick}
+        />
+      </div>
       <canvas
         ref={overlayRef}
         aria-hidden="true"
@@ -241,7 +251,7 @@ export function LiveViewStage({
           <img src={lastShotSrc} alt="Last shot" className="h-14 w-14 object-cover" />
         </button>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-16 bottom-3 flex justify-center">
+      <div className={`pointer-events-none absolute inset-x-16 flex justify-center ${readoutAtTop ? "top-12" : "bottom-3"}`}>
         <div className="rounded-full bg-black/60 px-3 py-1 font-mono text-xs text-foreground">{readout}</div>
       </div>
       {!frameReady ? <span className="sr-only">Waiting for the live view histogram</span> : null}

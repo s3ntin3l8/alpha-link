@@ -259,6 +259,7 @@ export function ShootingScreen({
       onZoomStop={onZoomStop}
       readout={readout}
       statusLabel={statusChip}
+      readoutAtTop={layout === "landscape"}
     />
   );
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
@@ -342,7 +343,7 @@ internal fun RemoteScreen(
         if (settingsOpen) {
             ModalBottomSheet(
                 onDismissRequest = { settingsOpen = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentWindowInsets = { sheetContentInsets },
             ) {
@@ -356,6 +357,7 @@ internal fun RemoteScreen(
                     onApplyPreset = onApplyPreset,
                     onOverwritePreset = onOverwritePreset,
                     onDeletePreset = onDeletePreset,
+                    onClose = { settingsOpen = false },
                     onDisconnect = {
                         settingsOpen = false
                         onDisconnect()
@@ -639,6 +641,7 @@ private fun ExposurePanel(
         Row(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onClose)
                 .semantics { contentDescription = "Close ${tile.label}" },
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -682,7 +685,7 @@ private fun ExposurePanel(
                 valueRange = 0f..tile.options.lastIndex.coerceAtLeast(1).toFloat(),
                 steps = (tile.options.size - 2).coerceAtLeast(0),
                 enabled = enabled && tile.options.size > 1,
-                modifier = Modifier.fillMaxWidth().height(36.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
             )
         } else {
             Row(
@@ -701,7 +704,6 @@ private fun ExposurePanel(
                         },
                         enabled = enabled,
                         label = { Text(option) },
-                        modifier = Modifier.height(32.dp),
                     )
                 }
             }
@@ -965,6 +967,7 @@ private fun SettingsSheet(
     onApplyPreset: (CameraPreset) -> Unit,
     onOverwritePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
+    onClose: () -> Unit,
     onDisconnect: () -> Unit,
     onScanLocation: () -> Unit,
     onConnectLocation: (String, Boolean) -> Unit,
@@ -982,7 +985,14 @@ private fun SettingsSheet(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.titleMedium)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Settings", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onClose) { Text("Close") }
+        }
         Text(
             "Shown only when the camera lists the control.",
             style = MaterialTheme.typography.bodySmall,

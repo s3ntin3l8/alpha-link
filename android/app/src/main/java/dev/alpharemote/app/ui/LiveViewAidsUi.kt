@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -96,7 +98,7 @@ fun LiveStage(
                 color = Cream,
                 style = MaterialTheme.typography.labelSmall,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AidChip("Hist", histogramOn, onToggleHistogram)
                 AidChip("Grid", gridOn, onToggleGrid)
                 AidChip("High", highlightsOn, onToggleHighlights)
@@ -107,7 +109,7 @@ fun LiveStage(
                 frame = frame,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 10.dp, top = 44.dp),
+                    .padding(start = 10.dp, top = 64.dp),
             )
         }
         if (status.recording) {
@@ -115,7 +117,7 @@ fun LiveStage(
                 "REC ${formatRecording(status.recordingSeconds)}",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 44.dp, end = 10.dp)
+                    .padding(top = 64.dp, end = 10.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.error)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -130,7 +132,7 @@ fun LiveStage(
                     .align(Alignment.CenterEnd)
                     .padding(end = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ZoomDot("+", "Zoom in", "in", zoom.value)
                 Text(
@@ -221,26 +223,31 @@ fun LiveStage(
 
 @Composable
 private fun AidChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label.uppercase(),
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f))
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
             .semantics { contentDescription = label },
-        color = if (selected) MaterialTheme.colorScheme.onPrimary else Cream,
-        style = MaterialTheme.typography.labelSmall,
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label.uppercase(),
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else Cream,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
 }
 
 @Composable
 private fun ZoomDot(mark: String, description: String, direction: String, onZoom: (String, String) -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.6f))
+            .size(48.dp)
             .semantics { contentDescription = description }
             .pointerInput(direction) {
                 detectTapGestures(
@@ -253,7 +260,15 @@ private fun ZoomDot(mark: String, description: String, direction: String, onZoom
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(mark, color = Cream, style = MaterialTheme.typography.titleMedium)
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(mark, color = Cream, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

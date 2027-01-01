@@ -162,9 +162,61 @@
   }
 }
 
+.pressable,
+.shutter-press {
+  transition:
+    transform 100ms ease-out,
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.shutter-press:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.shot-flash {
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--foreground) 78%, transparent);
+  opacity: 1;
+  animation: shot-flash 220ms linear;
+}
+
+@keyframes shot-flash {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
     opacity: 0.85;
+  }
+
+  .pressable,
+  .shutter-press,
+  [data-slot="button"],
+  [data-slot="sheet-close"] {
+    transition: none;
+  }
+
+  .pressable:active:not(:disabled),
+  .shutter-press:active:not(:disabled),
+  [data-slot="button"]:active,
+  [data-slot="sheet-close"]:active {
+    transform: none;
+  }
+
+  .shot-flash {
+    animation: none;
+    opacity: 0;
   }
 }

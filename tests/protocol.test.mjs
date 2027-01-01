@@ -15,6 +15,7 @@ import { canSetPostviewImageSize, preferredPostviewSize, remoteStillFileName } f
 import { zoomControlVisible } from "../src/lib/camera/zoom.ts";
 import { movieFileFormatVisible, movieFileFormatsFromResult } from "../src/lib/camera/movie-format.ts";
 import { rememberedCameraHost } from "../src/lib/camera/remember.ts";
+import { touchTick } from "../src/lib/touch-feedback.ts";
 import {
   colorTemperatureVisible,
   parseColorTemperatureRange,
@@ -431,4 +432,19 @@ test("transfer client lists PhotoRoot and refuses a foreign download host", asyn
   } finally {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
+});
+
+test("touch feedback stays quiet when the browser cannot vibrate", () => {
+  assert.doesNotThrow(() => touchTick(12));
+  assert.doesNotThrow(() => touchTick([18, 36, 24]));
+});
+
+test("the simulator lists the newest still first", async () => {
+  const simulator = createSimulator();
+  const first = await simulator.capture();
+  const second = await simulator.capture();
+  assert.deepEqual(
+    simulator.status().captures.map((capture) => capture.id),
+    [second, first],
+  );
 });

@@ -26,6 +26,7 @@ import { TRANSFER_SIZES, type TransferSize } from "@/lib/camera/transfer-size";
 import type { CameraStatus, SettingKey } from "@/lib/camera/types";
 import { colorTemperatureVisible } from "@/lib/camera/white-balance";
 import { zoomControlVisible } from "@/lib/camera/zoom";
+import { touchTick } from "@/lib/touch-feedback";
 
 type LayoutMode = "portrait" | "landscape" | "wide";
 
@@ -189,6 +190,7 @@ export function ShootingScreen({
 
   function shutterDown() {
     if (movie || locked || busy !== null) return;
+    touchTick(12);
     if (bulbReady || burstReady) {
       holding.current = true;
       if (bulbReady) onBulb(true);
@@ -200,6 +202,7 @@ export function ShootingScreen({
     setHoldHint(true);
     holdTimer.current = window.setTimeout(() => {
       lockedFromHold.current = true;
+      touchTick([18, 36, 24]);
       onLock(lockDelayRef.current);
     }, 550);
   }
@@ -212,6 +215,7 @@ export function ShootingScreen({
     setHoldHint(false);
     if (bulbReady || burstReady) {
       if (wasHolding) {
+        touchTick(16);
         if (bulbReady) onBulb(false);
         else onBurst(false);
       }
@@ -219,6 +223,7 @@ export function ShootingScreen({
     }
     if (lockedFromHold.current || locked) return;
     if (!wasHolding || busy !== null) return;
+    touchTick(18);
     if (status.selfTimer > 0) {
       setCountdown(status.selfTimer);
       const started = Date.now();
@@ -320,7 +325,7 @@ export function ShootingScreen({
               type="button"
               disabled={locked}
               onClick={() => setLockDelay(seconds)}
-              className={`min-w-12 rounded-full px-3 py-1 text-xs ${
+              className={`pressable min-w-12 rounded-full px-3 py-1 text-xs ${
                 lockDelay === seconds ? "bg-primary text-primary-foreground" : "border border-border text-foreground"
               }`}
             >
@@ -336,7 +341,7 @@ export function ShootingScreen({
     <div className="flex rounded-full border border-border p-0.5">
       <button
         type="button"
-        className={`rounded-full ${layout === "landscape" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${!movie ? "bg-primary text-primary-foreground" : "text-foreground"}`}
+        className={`pressable rounded-full ${layout === "landscape" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${!movie ? "bg-primary text-primary-foreground" : "text-foreground"}`}
         disabled={busy !== null || locked || status.recording}
         onClick={() => {
           if (movie) onSetting("shootMode", "still");
@@ -346,7 +351,7 @@ export function ShootingScreen({
       </button>
       <button
         type="button"
-        className={`rounded-full ${layout === "landscape" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${movie ? "bg-primary text-primary-foreground" : "text-foreground"}`}
+        className={`pressable rounded-full ${layout === "landscape" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${movie ? "bg-primary text-primary-foreground" : "text-foreground"}`}
         disabled={busy !== null || locked}
         onClick={() => {
           if (!movie) onSetting("shootMode", "movie");
@@ -361,7 +366,7 @@ export function ShootingScreen({
     <button
       type="button"
       aria-label={locked ? "Unlock" : movie ? (status.recording ? "Stop" : "Record") : "Shoot"}
-      className={`grid ${layout === "landscape" ? "size-12 border-[3px] text-xs" : "size-[4.5rem] border-[5px] text-sm"} place-items-center rounded-full font-medium disabled:opacity-50 ${
+      className={`pressable shutter-press grid ${layout === "landscape" ? "size-12 border-[3px] text-xs" : "size-[4.5rem] border-[5px] text-sm"} place-items-center rounded-full font-medium disabled:opacity-50 ${
         movie
           ? "border-foreground bg-record text-white"
           : "border-foreground bg-primary text-primary-foreground"
@@ -369,10 +374,14 @@ export function ShootingScreen({
       disabled={busy !== null && busy !== "hold" && !locked}
       onClick={() => {
         if (locked) {
+          touchTick(18);
           onUnlock();
           return;
         }
-        if (movie) onRecording(!status.recording);
+        if (movie) {
+          touchTick(16);
+          onRecording(!status.recording);
+        }
       }}
       onPointerDown={movie || locked ? undefined : shutterDown}
       onPointerUp={movie || locked ? undefined : shutterUp}
@@ -403,7 +412,7 @@ export function ShootingScreen({
     <button
       type="button"
       aria-label="Settings"
-      className={`grid place-items-center rounded-full border border-border ${layout === "landscape" ? "size-9 text-base" : "size-11 text-lg"}`}
+      className={`pressable grid place-items-center rounded-full border border-border ${layout === "landscape" ? "size-9 text-base" : "size-11 text-lg"}`}
       onClick={() => setSettingsOpen(true)}
     >
       ⚙
@@ -432,7 +441,7 @@ export function ShootingScreen({
         <button
           key={preset.id}
           type="button"
-          className="h-8 shrink-0 rounded-full border border-border px-3 text-xs text-foreground"
+          className="pressable h-8 shrink-0 rounded-full border border-border px-3 text-xs text-foreground"
           disabled={busy !== null || locked}
           onClick={() => onApplyPreset(preset)}
           onContextMenu={(event) => {
@@ -445,7 +454,7 @@ export function ShootingScreen({
       ))}
       <button
         type="button"
-        className="h-8 shrink-0 rounded-full border border-border px-3 text-xs text-foreground"
+        className="pressable h-8 shrink-0 rounded-full border border-border px-3 text-xs text-foreground"
         disabled={busy !== null || locked}
         onClick={() => setSaveOpen((open) => !open)}
       >
@@ -502,7 +511,7 @@ export function ShootingScreen({
       {layout === "landscape" ? null : (
         <button
           type="button"
-          className="shrink-0 text-xs text-subtle"
+          className="pressable shrink-0 text-xs text-subtle"
           onPointerDown={() => onFocusHold(true)}
           onPointerUp={() => onFocusHold(false)}
           onPointerLeave={() => onFocusHold(false)}
@@ -561,7 +570,11 @@ export function ShootingScreen({
                   disabled={busy !== null}
                   onValueChange={(value) => {
                     const next = Array.isArray(value) ? value[0] : value;
-                    if (typeof next === "number") kelvinHoldRef.current = next;
+                    if (typeof next === "number") {
+                      const previous = kelvinHoldRef.current ?? status.colorTemperature ?? status.colorTemperatureMin;
+                      if (previous !== next) touchTick(8);
+                      kelvinHoldRef.current = next;
+                    }
                   }}
                   onValueCommitted={(value) => {
                     const next = Array.isArray(value) ? value[0] : value;
@@ -765,7 +778,7 @@ function ChipRow({
             type="button"
             disabled={disabled}
             onClick={() => onChange(option)}
-            className={`rounded-full px-3 py-1 text-sm ${
+            className={`pressable rounded-full px-3 py-1 text-sm ${
               option === value ? "bg-primary text-primary-foreground" : "border border-border text-foreground"
             }`}
           >

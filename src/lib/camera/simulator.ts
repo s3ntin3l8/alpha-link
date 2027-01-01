@@ -263,7 +263,7 @@ export function createSimulator() {
       if (state.focusUntil && Date.now() > state.focusUntil && state.status.focusStatus === "Focusing") {
         state.status.focusStatus = "Focused";
       }
-      state.status.captures = [...state.captures.keys()].map((id) => ({
+      state.status.captures = [...state.captures.keys()].reverse().map((id) => ({
         id,
         takenAt: id,
         kind: "still" as const,

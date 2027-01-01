@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import dev.alpharemote.app.ui.theme.PlexMono
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -39,6 +40,7 @@ fun SteppedSlider(
     var touched by remember(value, options) { mutableStateOf(false) }
     val index = draft.roundToInt().coerceIn(0, options.lastIndex)
     val shown = options.getOrElse(index) { value }
+    val tick = rememberStepTicker(selected)
     LaunchedEffect(shown, touched, enabled) {
         if (!touched || !enabled || shown == value) return@LaunchedEffect
         delay(160)
@@ -53,7 +55,9 @@ fun SteppedSlider(
             value = draft.coerceIn(0f, options.lastIndex.coerceAtLeast(1).toFloat()),
             onValueChange = {
                 touched = true
-                draft = it.roundToInt().toFloat()
+                val next = it.roundToInt().coerceIn(0, options.lastIndex)
+                tick(next)
+                draft = next.toFloat()
             },
             onValueChangeFinished = {
                 touched = false
@@ -81,6 +85,7 @@ fun IntSlider(
     var draft by remember(value, min, max) { mutableFloatStateOf(value.toFloat()) }
     var touched by remember(value, min, max) { mutableStateOf(false) }
     val shown = draft.roundToInt().coerceIn(min, max)
+    val tick = rememberStepTicker(value)
     LaunchedEffect(shown, touched, enabled) {
         if (!touched || !enabled || shown == value) return@LaunchedEffect
         delay(160)
@@ -99,7 +104,9 @@ fun IntSlider(
             value = draft.coerceIn(min.toFloat(), max.toFloat()),
             onValueChange = {
                 touched = true
-                draft = it.roundToInt().toFloat()
+                val next = it.roundToInt().coerceIn(min, max)
+                tick(next)
+                draft = next.toFloat()
             },
             onValueChangeFinished = {
                 touched = false
@@ -127,6 +134,7 @@ fun KelvinSlider(
     var draft by remember(value, min, max, safeStep) { mutableFloatStateOf(value.toFloat()) }
     var touched by remember(value, min, max, safeStep) { mutableStateOf(false) }
     val shown = ((draft.roundToInt() - min + safeStep / 2) / safeStep * safeStep + min).coerceIn(min, max)
+    val tick = rememberStepTicker(value)
     LaunchedEffect(shown, touched, enabled) {
         if (!touched || !enabled || shown == value) return@LaunchedEffect
         delay(160)
@@ -142,6 +150,7 @@ fun KelvinSlider(
             onValueChange = {
                 touched = true
                 draft = it
+                tick(((it.roundToInt() - min + safeStep / 2) / safeStep * safeStep + min).coerceIn(min, max))
             },
             onValueChangeFinished = {
                 touched = false
@@ -164,6 +173,7 @@ fun ChoiceRow(
     onSelect: (String) -> Unit,
 ) {
     if (options.isEmpty()) return
+    val haptics = LocalView.current
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(
@@ -177,7 +187,12 @@ fun ChoiceRow(
             options.forEach { option ->
                 FilterChip(
                     selected = option == value,
-                    onClick = { if (enabled && option != value) onSelect(option) },
+                    onClick = {
+                        if (enabled && option != value) {
+                            haptics.touchTick()
+                            onSelect(option)
+                        }
+                    },
                     enabled = enabled,
                     label = { Text(option) },
                 )

@@ -222,6 +222,9 @@ internal fun TransferScreen(
                                     contentScale = ContentScale.Crop,
                                 )
                             } else if (item.thumbnail == null && !item.thumbnailFailed && item.thumbnailUrl != null) {
+                                // thumbnailFailed covers a camera fetch that finished without bytes.
+                                // Simulator items never get a thumbnail URL and are not marked failed;
+                                // without the URL check a missing simulator thumb would pulse forever.
                                 SkeletonBlock(
                                     Modifier
                                         .fillMaxWidth()

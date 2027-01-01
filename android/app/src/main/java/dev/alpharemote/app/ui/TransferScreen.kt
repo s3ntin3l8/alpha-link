@@ -221,7 +221,7 @@ internal fun TransferScreen(
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1.5f).background(Color.Black),
                                     contentScale = ContentScale.Crop,
                                 )
-                            } else if (item.thumbnail == null) {
+                            } else if (item.thumbnail == null && !item.thumbnailFailed && item.thumbnailUrl != null) {
                                 SkeletonBlock(
                                     Modifier
                                         .fillMaxWidth()

@@ -125,12 +125,12 @@ class CameraController(private val context: Context) {
     }
 
     private fun loadThumb(client: TransferClient, session: TransferSession, item: CardItem): CardItem {
-        val url = item.thumbnailUrl ?: return item
+        val url = item.thumbnailUrl ?: return item.copy(thumbnailFailed = true)
         return try {
             val (bytes, _) = client.fetch(session, url)
-            item.copy(thumbnail = bytes)
+            item.copy(thumbnail = bytes, thumbnailFailed = false)
         } catch (_: Exception) {
-            item
+            item.copy(thumbnail = null, thumbnailFailed = true)
         }
     }
 

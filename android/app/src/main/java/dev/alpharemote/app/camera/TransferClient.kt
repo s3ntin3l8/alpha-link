@@ -16,6 +16,7 @@ data class CardItem(
     val thumbnailUrl: String?,
     val originalUrl: String,
     val thumbnail: ByteArray? = null,
+    val thumbnailFailed: Boolean = false,
     val saved: Boolean = false,
     val twoMegUrl: String? = null,
     val vgaUrl: String? = null,

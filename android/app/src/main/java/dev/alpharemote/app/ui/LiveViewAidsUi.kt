@@ -168,6 +168,7 @@ fun LiveStage(
             }
         } else {
             var focal by remember { mutableStateOf<String?>(null) }
+            var focalProbed by remember { mutableStateOf(false) }
             val latestFrame = rememberUpdatedState(frame)
             LaunchedEffect(Unit) {
                 while (true) {
@@ -177,6 +178,7 @@ fun LiveStage(
                     } else {
                         withContext(Dispatchers.Default) { focalLengthLabel(jpeg) }
                     }
+                    if (jpeg != null) focalProbed = true
                     delay(400)
                 }
             }
@@ -195,7 +197,7 @@ fun LiveStage(
                     fontFamily = PlexMono,
                     style = MaterialTheme.typography.labelSmall,
                 )
-            } else if (frame != null) {
+            } else if (frame != null && !focalProbed) {
                 SkeletonBlock(
                     Modifier
                         .align(Alignment.CenterEnd)

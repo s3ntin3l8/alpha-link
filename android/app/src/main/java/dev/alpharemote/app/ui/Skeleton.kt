@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -31,46 +33,71 @@ fun SkeletonBlock(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
 ) {
-    val alpha = skeletonAlpha()
-    Box(modifier.clip(shape).background(Line.copy(alpha = alpha)))
+    SkeletonFill(modifier, shape, rememberSkeletonPulse())
 }
 
 @Composable
 fun HistogramSkeleton(modifier: Modifier = Modifier) {
     val heights = listOf(0.38f, 0.62f, 0.48f, 0.80f, 0.54f, 0.70f, 0.42f, 0.58f, 0.34f, 0.66f, 0.46f, 0.74f)
+    val pulse = rememberSkeletonPulse()
     Row(
         modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         heights.forEach { height ->
-            SkeletonBlock(
+            SkeletonFill(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight(height),
-                shape = RoundedCornerShape(2.dp),
+                RoundedCornerShape(2.dp),
+                pulse,
             )
         }
     }
 }
 
 @Composable
-private fun skeletonAlpha(): Float {
+private fun SkeletonFill(
+    modifier: Modifier,
+    shape: Shape,
+    pulse: SkeletonPulse,
+) {
+    Box(
+        modifier
+            .clip(shape)
+            .graphicsLayer { alpha = pulse.alpha() }
+            .background(Line),
+    )
+}
+
+private class SkeletonPulse(
+    private val reduced: Boolean,
+    private val animated: State<Float>,
+) {
+    fun alpha(): Float = if (reduced) 0.9f else animated.value
+}
+
+@Composable
+private fun rememberSkeletonPulse(): SkeletonPulse {
     val inspection = LocalInspectionMode.current
     val context = LocalContext.current
-    val motionScale = Settings.Global.getFloat(
-        context.contentResolver,
-        Settings.Global.ANIMATOR_DURATION_SCALE,
-        1f,
-    )
+    val motionScale = remember {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+    }
     val pulse = rememberInfiniteTransition(label = "skeleton")
-    val alpha by pulse.animateFloat(
+    val animated = pulse.animateFloat(
         initialValue = 0.62f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "skeleton-alpha",
     )
-    return if (inspection || motionScale == 0f) 0.9f else alpha
+    val reduced = inspection || motionScale == 0f
+    return remember(reduced, animated) { SkeletonPulse(reduced, animated) }
 }
 
 @Composable

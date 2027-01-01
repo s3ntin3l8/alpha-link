@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/s3ntin3l8/alpha-remote/compare/v0.3.3...v0.3.4) (2027-01-01)
+
+
+### Features
+
+* add press feedback, haptics, and a still flash ([#27](https://github.com/s3ntin3l8/alpha-remote/issues/27)) ([e8f4eb3](https://github.com/s3ntin3l8/alpha-remote/commit/e8f4eb3d983488c205f74654647599a08991a0c5))
+
 ## [0.3.3](https://github.com/s3ntin3l8/alpha-remote/compare/v0.3.2...v0.3.3) (2027-01-01)
 
 

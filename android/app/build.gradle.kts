@@ -18,7 +18,7 @@ val hasReleaseSigning =
 
 // Release Please updates this string. versionCode is derived from it so a
 // phone install can move forward past the published codes 1 through 5.
-val appVersionName = "0.3.3" // x-release-please-version
+val appVersionName = "0.3.4" // x-release-please-version
 val appVersionCode = appVersionName.split('.').let { parts ->
     require(parts.size == 3) { "versionName must be major.minor.patch" }
     val major = parts[0].toInt()

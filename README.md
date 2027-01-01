@@ -74,7 +74,7 @@ Phone installs use the signed release APK on the GitHub release. From `v0.3.2` o
 
 The installable APK for this release is `alpha-remote-v0.3.2.apk` on the GitHub release.
 
-Releases are cut by Release Please. Each push to `main` opens or updates a release pull request from the Conventional Commit titles since the last tag. Merging that pull request tags the version, writes `CHANGELOG.md`, and publishes the GitHub release. The same workflow then builds the signed APK from that tag and attaches `alpha-remote-vX.Y.Z.apk` and its SHA-256 checksum. While the version stays below 1.0, a feature bumps the patch number.
+Releases are cut by Release Please. Each push to `main` opens or updates a release pull request from the Conventional Commit titles since the last tag, and writes `CHANGELOG.md` into that pull request. Merging that pull request makes Release Please tag the version and publish the GitHub release. The same workflow then builds the signed APK from that tag and attaches `alpha-remote-vX.Y.Z.apk` and its SHA-256 checksum. While the version stays below 1.0, a feature bumps the patch number.
 
 Build the signed release APK with the release keystore. The keystore stays outside the repository, in `~/.android/alpha-remote-release/release.keystore`, with the passwords in `~/.android/alpha-remote-release/credentials.env`. GitHub Actions reads the repository signing secrets.
 

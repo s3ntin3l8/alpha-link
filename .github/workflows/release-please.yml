@@ -22,14 +22,14 @@ jobs:
 
   android-apk:
     needs: release-please
-    # A skipped release-please (dispatch from a non-default branch) must not
-    # block a retry. A failed release-please must not upload anything.
-    if: ${{ always() && !cancelled() && needs.release-please.result != 'failure' && (needs.release-please.outputs.release_created == 'true' || github.event.inputs.release-tag != '') }}
+    # A supplied release-tag rebuilds that existing release even when
+    # release-please fails. A new release still waits for release-please.
+    if: ${{ always() && !cancelled() && (github.event.inputs.release-tag != '' || (needs.release-please.result != 'failure' && needs.release-please.outputs.release_created == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      TAG_NAME: ${{ needs.release-please.outputs.tag_name || github.event.inputs.release-tag }}
+      TAG_NAME: ${{ github.event.inputs.release-tag || needs.release-please.outputs.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,6 +100,7 @@ jobs:
           printf '%s\n' "$badging" | sed -n '1p'
           printf '%s\n' "$badging" | grep -q "versionName='${version}'"
           if grep -q 'x-release-please-version' android/app/build.gradle.kts; then
+            # Same formula as android/app/build.gradle.kts: major*10000 + minor*100 + patch.
             IFS=. read -r major minor patch <<< "$version"
             code=$((major * 10000 + minor * 100 + patch))
             printf '%s\n' "$badging" | grep -q "versionCode='${code}'"

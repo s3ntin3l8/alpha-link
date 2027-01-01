@@ -16,6 +16,20 @@ val hasReleaseSigning =
         !releaseKeyAlias.isNullOrBlank() &&
         !releaseKeyPassword.isNullOrBlank()
 
+// Release Please updates this string. versionCode is derived from it so a
+// phone install can move forward past the published codes 1 through 5.
+val appVersionName = "0.3.2" // x-release-please-version
+val appVersionCode = appVersionName.split('.').let { parts ->
+    require(parts.size == 3) { "versionName must be major.minor.patch" }
+    val major = parts[0].toInt()
+    val minor = parts[1].toInt()
+    val patch = parts[2].toInt()
+    require(minor in 0..99 && patch in 0..99) { "minor and patch must be below 100 to fit versionCode" }
+    (major * 10000 + minor * 100 + patch).also { code ->
+        require(code > 5) { "versionCode $code must stay above the published codes 1 through 5" }
+    }
+}
+
 android {
     namespace = "dev.alpharemote.app"
     compileSdk = 35
@@ -25,8 +39,8 @@ android {
         applicationId = "dev.alpharemote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {

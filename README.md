@@ -74,13 +74,15 @@ Phone installs use the signed release APK on the GitHub release. From `v0.3.2` o
 
 The installable APK for this release is `alpha-remote-v0.3.2.apk` on the GitHub release.
 
+Releases are cut by Release Please. Each push to `main` opens or updates a release pull request from the Conventional Commit titles since the last tag, and writes `CHANGELOG.md` into that pull request. Merging that pull request makes Release Please tag the version and publish the GitHub release. The same workflow then builds the signed APK from that tag and attaches `alpha-remote-vX.Y.Z.apk` and its SHA-256 checksum. While the version stays below 1.0, a feature bumps the patch number.
+
 Build the signed release APK with the release keystore. The keystore stays outside the repository, in `~/.android/alpha-remote-release/release.keystore`, with the passwords in `~/.android/alpha-remote-release/credentials.env`. GitHub Actions reads the repository signing secrets.
 
 ```bash
 bash android/scripts/assemble-release.sh
 ```
 
-The signed APK is written to `android/app/build/outputs/apk/release/app-release.apk`. Publish it by attaching that file to the GitHub release under the release filename. A push to `main` also stores the same signed APK as the Actions artifact `alpha-remote-release-apk`. That artifact needs a GitHub login and expires, so download it and attach it to the release, or build locally and upload the APK.
+The signed APK is written to `android/app/build/outputs/apk/release/app-release.apk`. A push to `main` also stores the same signed APK as the Actions artifact `alpha-remote-release-apk`. That artifact needs a GitHub login and expires. The release workflow is what publishes the APK Obtainium installs. If a release is missing its APK, rerun Release Please with the existing tag.
 
 To build the debug APK without the tests:
 

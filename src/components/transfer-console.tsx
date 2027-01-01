@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { CameraStatus } from "@/lib/camera/types";
+import { Skeleton } from "@/components/skeleton";
+import type { CameraStatus, CardSummary } from "@/lib/camera/types";
 import { parseTransferSize, TRANSFER_SIZE_KEY, type TransferSize } from "@/lib/camera/transfer-size";
 
 async function saveFile(id: string, name: string, size: TransferSize) {
@@ -160,7 +161,13 @@ export function TransferConsole({
           </Button>
         </div>
 
-        {status.cardItems.length === 0 ? (
+        {busy === "refresh" && status.cardItems.length === 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading pictures">
+            {Array.from({ length: 6 }, (_, index) => (
+              <CardSkeleton key={index} />
+            ))}
+          </div>
+        ) : status.cardItems.length === 0 ? (
           <p className="rounded-2xl border border-border bg-card p-5 text-sm leading-6 text-muted-foreground">
             The camera answered, and this listing is empty. If you chose pictures on the body, keep that send
             screen open. If you chose Select on Smartphone, wait until the camera is ready, then refresh.
@@ -170,34 +177,82 @@ export function TransferConsole({
             {status.cardItems.map((item) => {
               const on = selected.includes(item.id);
               return (
-                <button
+                <CardThumb
                   key={item.id}
-                  type="button"
-                  onClick={() => toggle(item.id)}
-                  className={`overflow-hidden rounded-xl border text-left ${
-                    on ? "border-primary bg-card" : "border-border bg-card"
-                  }`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/transfer/${encodeURIComponent(item.id)}?size=thumb`}
-                    alt={item.title}
-                    className="aspect-[3/2] w-full bg-black object-cover"
-                  />
-                  <div className="grid gap-1 p-3">
-                    <div className="truncate text-sm">{item.savedName}</div>
-                    <div className="text-xs text-subtle">
-                      {item.kind === "movie" ? "Movie" : "Still"}
-                      {saved.includes(item.id) ? " · saved" : ""}
-                      {item.title !== item.savedName ? " · RAW as JPEG" : ""}
-                    </div>
-                  </div>
-                </button>
+                  item={item}
+                  selected={on}
+                  saved={saved.includes(item.id)}
+                  onToggle={() => toggle(item.id)}
+                />
               );
             })}
           </div>
         )}
       </div>
     </main>
+  );
+}
+
+function CardSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <Skeleton className="aspect-[3/2] w-full rounded-none" />
+      <div className="grid gap-2 p-3">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </div>
+  );
+}
+
+function CardThumb({
+  item,
+  selected,
+  saved,
+  onToggle,
+}: {
+  item: CardSummary;
+  selected: boolean;
+  saved: boolean;
+  onToggle: () => void;
+}) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`overflow-hidden rounded-xl border text-left ${
+        selected ? "border-primary bg-card" : "border-border bg-card"
+      }`}
+    >
+      <div className="relative aspect-[3/2] w-full bg-black">
+        {!ready && !failed ? <Skeleton className="absolute inset-0 rounded-none" /> : null}
+        {failed ? (
+          <span className="grid h-full place-items-center px-3 text-sm text-foreground">
+            {item.kind === "movie" ? "Movie" : "Still"}
+          </span>
+        ) : null}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          ref={(node) => {
+            if (node?.complete && node.naturalWidth > 0) setReady(true);
+          }}
+          src={`/api/transfer/${encodeURIComponent(item.id)}?size=thumb`}
+          alt={item.title}
+          className={`aspect-[3/2] h-full w-full object-cover ${ready ? "" : "opacity-0"}`}
+          onLoad={() => setReady(true)}
+          onError={() => setFailed(true)}
+        />
+      </div>
+      <div className="grid gap-1 p-3">
+        <div className="truncate text-sm">{item.savedName}</div>
+        <div className="text-xs text-subtle">
+          {item.kind === "movie" ? "Movie" : "Still"}
+          {saved ? " · saved" : ""}
+          {item.title !== item.savedName ? " · RAW as JPEG" : ""}
+        </div>
+      </div>
+    </button>
   );
 }

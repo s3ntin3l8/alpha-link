@@ -21,6 +21,7 @@ import {
 import { parseTransferSize, TRANSFER_SIZE_KEY, type TransferSize } from "@/lib/camera/transfer-size";
 import { TransferConsole } from "@/components/transfer-console";
 import { ShootingScreen } from "@/components/shooting-screen";
+import { Skeleton } from "@/components/skeleton";
 
 async function post(path: string, body?: unknown) {
   const response = await fetch(path, {
@@ -44,6 +45,7 @@ function downloadStill(id: string, name: string) {
 
 export function RemoteConsole() {
   const [status, setStatus] = useState<CameraStatus>(emptyStatus());
+  const [statusReady, setStatusReady] = useState(false);
   const [cameraConnectAllowed, setCameraConnectAllowed] = useState(true);
   const [host, setHost] = useState(() => {
     if (typeof window === "undefined") return "192.168.122.1";
@@ -90,6 +92,8 @@ export function RemoteConsole() {
         }
       } catch {
         // The next poll will retry.
+      } finally {
+        if (!cancelled) setStatusReady(true);
       }
     };
     void pull();
@@ -117,6 +121,10 @@ export function RemoteConsole() {
 
   async function changeSetting(key: SettingKey, value: string) {
     await run(key, () => post("/api/setting", { key, value }));
+  }
+
+  if (!statusReady) {
+    return <ConnectSkeleton />;
   }
 
   if (!status.connected) {
@@ -344,5 +352,35 @@ export function RemoteConsole() {
         window.localStorage.setItem(TRANSFER_SIZE_KEY, size);
       }}
     />
+  );
+}
+
+function ConnectSkeleton() {
+  return (
+    <main className="min-h-screen bg-background text-foreground" aria-busy="true" aria-label="Loading the remote">
+      <div className="mx-auto grid min-h-screen max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:px-8">
+        <section className="grid gap-4">
+          <Skeleton className="h-3 w-32 rounded-full" />
+          <Skeleton className="h-12 w-full max-w-xl" />
+          <Skeleton className="h-12 w-4/5 max-w-lg" />
+          <Skeleton className="mt-2 h-4 w-full max-w-xl" />
+          <Skeleton className="h-4 w-11/12 max-w-lg" />
+          <div className="mt-4 grid gap-3">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
+        </section>
+        <section className="grid gap-4 rounded-2xl border border-border bg-card p-5">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-2 h-10 w-full rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </section>
+      </div>
+    </main>
   );
 }

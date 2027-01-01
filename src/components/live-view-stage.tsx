@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { HistogramSkeleton, Skeleton } from "@/components/skeleton";
 import {
   gridFractions,
   histogramFromRgba,
@@ -64,7 +65,7 @@ export function LiveViewStage({
   lastShotSrc: string | null;
   onReview: () => void;
   showZoom: boolean;
-  zoomLabel: string;
+  zoomLabel: string | null;
   onZoomStart: (direction: "in" | "out") => void;
   onZoomStop: (direction: "in" | "out") => void;
   readout: string;
@@ -190,10 +191,16 @@ export function LiveViewStage({
           ref={imageRef}
           src={src}
           alt="Camera live view"
-          className="max-h-full max-w-full object-contain"
+          className={`max-h-full max-w-full object-contain ${frameReady ? "" : "opacity-0"}`}
           onClick={handleClick}
         />
       </div>
+      {!frameReady ? (
+        <div className="absolute inset-0" aria-busy="true">
+          <Skeleton className="h-full w-full rounded-none" />
+          <span className="sr-only">Waiting for live view</span>
+        </div>
+      ) : null}
       <canvas
         ref={overlayRef}
         aria-hidden="true"
@@ -207,13 +214,18 @@ export function LiveViewStage({
           <AidToggle label="High" pressed={highlightsOn} onClick={onToggleHighlights} />
         </div>
       </div>
-      <canvas
-        ref={histogramRef}
-        width={160}
-        height={56}
-        aria-label="Live view histogram"
-        className={`pointer-events-none absolute top-12 left-3 h-14 w-40 rounded-md border border-white/15 bg-black/70 ${histogramOn ? "" : "hidden"}`}
-      />
+      <div
+        className={`pointer-events-none absolute top-12 left-3 h-14 w-40 overflow-hidden rounded-md border border-white/15 bg-black/70 ${histogramOn ? "" : "hidden"}`}
+      >
+        <canvas
+          ref={histogramRef}
+          width={160}
+          height={56}
+          aria-label="Live view histogram"
+          className={`h-full w-full ${frameReady ? "" : "opacity-0"}`}
+        />
+        {!frameReady ? <HistogramSkeleton className="absolute inset-0" /> : null}
+      </div>
       {recording ? (
         <div className="absolute top-12 right-3 rounded-full bg-record px-3 py-1 text-xs tracking-wide">
           REC {formatRecording(recordingSeconds)}
@@ -229,7 +241,14 @@ export function LiveViewStage({
           >
             +
           </button>
-          <span className="rounded-full bg-black/60 px-2 py-0.5 font-mono text-[11px] text-foreground">{zoomLabel}</span>
+          {zoomLabel ? (
+            <span className="rounded-full bg-black/60 px-2 py-0.5 font-mono text-[11px] text-foreground">{zoomLabel}</span>
+          ) : (
+            <>
+              <Skeleton className="h-4 w-10 rounded-full" />
+              <span className="sr-only">Loading zoom</span>
+            </>
+          )}
           <button
             type="button"
             aria-label="Zoom out"
@@ -240,22 +259,41 @@ export function LiveViewStage({
           </button>
         </div>
       ) : null}
-      {lastShotSrc ? (
-        <button
-          type="button"
-          aria-label="Review last still"
-          className="absolute bottom-3 left-3 overflow-hidden rounded-md border border-white/70"
-          onClick={onReview}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={lastShotSrc} alt="Last shot" className="h-14 w-14 object-cover" />
-        </button>
-      ) : null}
+      {lastShotSrc ? <LastShotThumb key={lastShotSrc} src={lastShotSrc} onReview={onReview} /> : null}
       <div className={`pointer-events-none absolute inset-x-16 flex justify-center ${readoutAtTop ? "top-12" : "bottom-3"}`}>
         <div className="rounded-full bg-black/60 px-3 py-1 font-mono text-xs text-foreground">{readout}</div>
       </div>
-      {!frameReady ? <span className="sr-only">Waiting for the live view histogram</span> : null}
+      {!frameReady && histogramOn ? <span className="sr-only">Waiting for the live view histogram</span> : null}
     </div>
+  );
+}
+
+function markLoaded(image: HTMLImageElement | null, onReady: () => void) {
+  if (image?.complete && image.naturalWidth > 0) onReady();
+}
+
+function LastShotThumb({ src, onReview }: { src: string; onReview: () => void }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label="Review last still"
+      className="absolute bottom-3 left-3 h-14 w-14 overflow-hidden rounded-md border border-white/70"
+      onClick={onReview}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={(node) => markLoaded(node, () => setReady(true))}
+        src={src}
+        alt="Last shot"
+        className={`h-14 w-14 object-cover ${ready ? "" : "opacity-0"}`}
+        onLoad={() => setReady(true)}
+        onError={() => setFailed(true)}
+      />
+      {!ready && !failed ? <Skeleton className="absolute inset-0 rounded-none" /> : null}
+      {failed ? <span className="grid h-full place-items-center px-1 text-center text-[10px] text-foreground">Still</span> : null}
+    </button>
   );
 }
 
@@ -345,6 +383,9 @@ export function StillReview({
   onClose: () => void;
   onDownload?: () => void;
 }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -384,9 +425,23 @@ export function StillReview({
           </button>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-4">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black p-4" aria-busy={!ready && !failed}>
+        {!ready && !failed ? (
+          <>
+            <Skeleton className="h-full w-full max-w-5xl rounded-xl" />
+            <span className="sr-only">Loading the saved still</span>
+          </>
+        ) : null}
+        {failed ? <p className="text-sm text-foreground">The saved still could not be opened.</p> : null}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="Last saved remote still" className="h-full w-full object-contain" />
+        <img
+          ref={(node) => markLoaded(node, () => setReady(true))}
+          src={src}
+          alt="Last saved remote still"
+          className={`h-full w-full object-contain ${ready ? "" : "absolute opacity-0"}`}
+          onLoad={() => setReady(true)}
+          onError={() => setFailed(true)}
+        />
       </div>
     </div>
   );

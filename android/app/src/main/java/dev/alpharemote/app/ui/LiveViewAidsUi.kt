@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -142,20 +143,32 @@ fun LiveStage(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ZoomDot("+", "Zoom in", "in", zoom.value)
-                Text(
-                    status.zoomPosition?.takeIf { it >= 0 }?.let { "$it%" } ?: "Zoom",
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = Cream,
-                    fontFamily = PlexMono,
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                val zoomLabel = status.zoomPosition?.takeIf { it >= 0 }?.let { "$it%" }
+                if (zoomLabel != null) {
+                    Text(
+                        zoomLabel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = Cream,
+                        fontFamily = PlexMono,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                } else {
+                    SkeletonBlock(
+                        Modifier
+                            .width(36.dp)
+                            .height(18.dp)
+                            .semantics { contentDescription = "Loading zoom" },
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
                 ZoomDot("−", "Zoom out", "out", zoom.value)
             }
         } else {
             var focal by remember { mutableStateOf<String?>(null) }
+            var focalProbed by remember { mutableStateOf(false) }
             val latestFrame = rememberUpdatedState(frame)
             LaunchedEffect(Unit) {
                 while (true) {
@@ -165,6 +178,7 @@ fun LiveStage(
                     } else {
                         withContext(Dispatchers.Default) { focalLengthLabel(jpeg) }
                     }
+                    if (jpeg != null) focalProbed = true
                     delay(400)
                 }
             }
@@ -182,6 +196,16 @@ fun LiveStage(
                     color = Cream,
                     fontFamily = PlexMono,
                     style = MaterialTheme.typography.labelSmall,
+                )
+            } else if (frame != null && !focalProbed) {
+                SkeletonBlock(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp)
+                        .width(52.dp)
+                        .height(22.dp)
+                        .semantics { contentDescription = "Loading focal length" },
+                    shape = RoundedCornerShape(12.dp),
                 )
             }
         }
@@ -204,6 +228,8 @@ fun LiveStage(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
+                } else {
+                    SkeletonBlock(Modifier.fillMaxSize(), shape = RoundedCornerShape(8.dp))
                 }
             }
         }
@@ -288,13 +314,18 @@ private fun CompactHistogram(frame: ByteArray?, modifier: Modifier) {
         bitmap?.recycle()
         values
     }
-    HistogramChart(
-        counts = counts,
-        modifier = modifier
-            .size(width = 148.dp, height = 52.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .semantics { contentDescription = "Live view histogram" },
-    )
+    val chartModifier = modifier
+        .size(width = 148.dp, height = 52.dp)
+        .clip(RoundedCornerShape(8.dp))
+        .semantics { contentDescription = if (frame == null) "Loading live view histogram" else "Live view histogram" }
+    if (frame == null) {
+        HistogramSkeleton(chartModifier.background(Ink))
+    } else {
+        HistogramChart(
+            counts = counts,
+            modifier = chartModifier,
+        )
+    }
 }
 
 @Composable
@@ -368,7 +399,11 @@ fun LivePane(
                 contentScale = ContentScale.Fit,
             )
         } else {
-            Text("Waiting for live view", color = Color.White)
+            LiveViewSkeleton(
+                Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = "Waiting for live view" },
+            )
         }
         if (highlightMask != null) {
             Image(

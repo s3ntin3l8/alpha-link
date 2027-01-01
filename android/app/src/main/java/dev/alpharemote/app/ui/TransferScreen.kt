@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alpharemote.app.camera.CameraStatus
 
@@ -163,7 +166,26 @@ internal fun TransferScreen(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             ) { Text("Refresh card") }
 
-            if (status.cardItems.isEmpty()) {
+            if (status.busy && status.cardItems.isEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(140.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(6) {
+                        Column(
+                            Modifier
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                .padding(8.dp),
+                        ) {
+                            SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(1.5f))
+                            SkeletonBlock(Modifier.padding(top = 8.dp).fillMaxWidth().height(16.dp))
+                            SkeletonBlock(Modifier.padding(top = 6.dp).fillMaxWidth(0.55f).height(12.dp))
+                        }
+                    }
+                }
+            } else if (status.cardItems.isEmpty()) {
                 Text(
                     "The camera answered, and this listing is empty. Keep the Send to Smartphone screen open, then refresh.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -198,6 +220,16 @@ internal fun TransferScreen(
                                     contentDescription = item.title,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1.5f).background(Color.Black),
                                     contentScale = ContentScale.Crop,
+                                )
+                            } else if (item.thumbnail == null && !item.thumbnailFailed && item.thumbnailUrl != null) {
+                                // thumbnailFailed covers a camera fetch that finished without bytes.
+                                // Simulator items never get a thumbnail URL and are not marked failed;
+                                // without the URL check a missing simulator thumb would pulse forever.
+                                SkeletonBlock(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1.5f)
+                                        .semantics { contentDescription = "Loading ${item.title}" },
                                 )
                             } else {
                                 Text(

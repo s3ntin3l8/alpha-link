@@ -254,7 +254,7 @@ export function ShootingScreen({
         if (latest) setReviewId(latest.id);
       }}
       showZoom={showZoom}
-      zoomLabel={status.zoomPosition !== null && status.zoomPosition >= 0 ? `${status.zoomPosition}%` : "Zoom"}
+      zoomLabel={status.zoomPosition !== null && status.zoomPosition >= 0 ? `${status.zoomPosition}%` : null}
       onZoomStart={onZoomStart}
       onZoomStop={onZoomStop}
       readout={readout}
@@ -630,6 +630,7 @@ export function ShootingScreen({
       </Sheet>
       {reviewId ? (
         <StillReview
+          key={reviewId}
           src={`/api/captures/${encodeURIComponent(reviewId)}`}
           name={status.captures.find((item) => item.id === reviewId)?.savedName ?? "Saved still"}
           onClose={() => setReviewId(null)}

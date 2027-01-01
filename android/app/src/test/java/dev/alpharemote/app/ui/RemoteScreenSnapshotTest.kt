@@ -71,6 +71,34 @@ class RemoteScreenSnapshotTest {
     }
 
     @Test
+    fun remoteScreenWaitsForLiveView() {
+        paparazzi.snapshot {
+            AlphaRemoteTheme {
+                RemoteScreen(
+                    status = previewStatus(),
+                    frame = null,
+                    histogramOn = true,
+                    location = LocationLinkStatus(),
+                    onDisconnect = {},
+                    onSetting = { _, _ -> },
+                    onHalfPress = {},
+                    onTouchFocus = { _, _ -> },
+                    onZoom = { _, _ -> },
+                    onCapture = {},
+                    onBulb = {},
+                    onBurst = {},
+                    onRecording = {},
+                    onStartInterval = { _, _ -> },
+                    onStopInterval = {},
+                    onScanLocation = {},
+                    onConnectLocation = { _, _ -> },
+                    onStopLocation = {},
+                )
+            }
+        }
+    }
+
+    @Test
     fun remoteScreenWideLayout() {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.NEXUS_10)
         snapshotRemote()

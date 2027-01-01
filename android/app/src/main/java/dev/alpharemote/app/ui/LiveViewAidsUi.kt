@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -83,8 +84,11 @@ fun LiveStage(
     onReview: () -> Unit,
     modifier: Modifier,
 ) {
-    Box(modifier.background(Ink)) {
-        LivePane(status, frame, gridOn, highlightsOn, onHalfPress, onTouchFocus, Modifier.fillMaxSize())
+    val shotFlash = rememberShotFlash(lastJpeg)
+    Box(
+        modifier.background(Ink),
+    ) {
+        LivePane(status, frame, gridOn, highlightsOn, onHalfPress, onTouchFocus, Modifier.fillMaxSize(), shotFlash)
         Row(
             Modifier
                 .align(Alignment.TopCenter)
@@ -218,7 +222,7 @@ fun LiveStage(
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .border(1.dp, Cream, RoundedCornerShape(8.dp))
-                    .clickable(onClick = onReview)
+                    .pressClick(onClick = onReview)
                     .semantics { contentDescription = "Review last still" },
             ) {
                 if (thumb != null) {
@@ -260,7 +264,7 @@ private fun AidChip(label: String, description: String, selected: Boolean, onCli
         modifier = Modifier
             .heightIn(min = LiveAidChipTouchTarget)
             .widthIn(min = LiveAidChipTouchTarget)
-            .clickable(onClick = onClick)
+            .pressClick(onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -279,6 +283,8 @@ private fun AidChip(label: String, description: String, selected: Boolean, onCli
 
 @Composable
 private fun ZoomDot(mark: String, description: String, direction: String, onZoom: (String, String) -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale = rememberPressScale(pressed)
     Box(
         Modifier
             .size(48.dp)
@@ -286,9 +292,14 @@ private fun ZoomDot(mark: String, description: String, direction: String, onZoom
             .pointerInput(direction) {
                 detectTapGestures(
                     onPress = {
+                        pressed = true
                         onZoom(direction, "start")
-                        tryAwaitRelease()
-                        onZoom(direction, "stop")
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                            onZoom(direction, "stop")
+                        }
                     },
                 )
             },
@@ -297,6 +308,10 @@ private fun ZoomDot(mark: String, description: String, direction: String, onZoom
         Box(
             Modifier
                 .size(36.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f)),
             contentAlignment = Alignment.Center,
@@ -337,6 +352,7 @@ fun LivePane(
     onHalfPress: (Boolean) -> Unit,
     onTouchFocus: (Float, Float) -> Unit,
     modifier: Modifier,
+    shotFlash: Float = 0f,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val bitmap = remember(frame) {
@@ -414,8 +430,9 @@ fun LivePane(
             )
         }
         Canvas(Modifier.fillMaxSize()) {
-            if (gridOn && bitmap != null) {
-                val fitted = frameRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat())
+            if (bitmap == null) return@Canvas
+            val fitted = frameRect(this.size, bitmap.width.toFloat(), bitmap.height.toFloat())
+            if (gridOn) {
                 val color = Cream.copy(alpha = 0.55f)
                 for (fraction in LiveViewAids.gridFractions()) {
                     val x = fitted.left + fitted.width * fraction
@@ -423,6 +440,18 @@ fun LivePane(
                     drawLine(color, Offset(x, fitted.top), Offset(x, fitted.top + fitted.height), strokeWidth = 2f)
                     drawLine(color, Offset(fitted.left, y), Offset(fitted.left + fitted.width, y), strokeWidth = 2f)
                 }
+            }
+            if (shotFlash > 0.01f && fitted.width > 0f && fitted.height > 0f) {
+                val stroke = 4.dp.toPx()
+                drawRect(
+                    color = Cream.copy(alpha = shotFlash),
+                    topLeft = Offset(fitted.left + stroke / 2f, fitted.top + stroke / 2f),
+                    size = Size(
+                        (fitted.width - stroke).coerceAtLeast(0f),
+                        (fitted.height - stroke).coerceAtLeast(0f),
+                    ),
+                    style = Stroke(width = stroke),
+                )
             }
         }
     }

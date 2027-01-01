@@ -35,6 +35,10 @@ Labels are small, uppercase, and widely tracked. Body text is regular weight. He
 - Ordered camera values use sliders. Named modes use chips or selects.
 - Spacing follows an 8px rhythm: 8, 16, 24, 40.
 
+## Motion and feedback
+
+Controls answer on touch-down. A press scales the control slightly and returns when the finger lifts. The shutter is the stronger moment: it compresses, the phone ticks, and a new still briefly lights the live-view edge. Reduced motion keeps the color change and drops the scale and the flash. On Android, haptics follow the system setting. The web remote vibrates only where the browser allows it. A slider ticks only when the value steps.
+
 ## Where it lives
 
 - Web tokens: `src/app/globals.css`

@@ -222,7 +222,7 @@ function CardThumb({
     <button
       type="button"
       onClick={onToggle}
-      className={`overflow-hidden rounded-xl border text-left ${
+      className={`pressable overflow-hidden rounded-xl border text-left ${
         selected ? "border-primary bg-card" : "border-border bg-card"
       }`}
     >

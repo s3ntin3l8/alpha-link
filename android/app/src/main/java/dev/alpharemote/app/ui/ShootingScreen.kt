@@ -1,9 +1,10 @@
 package dev.alpharemote.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +64,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -459,7 +462,11 @@ private fun ShootingControls(
                     Interval.LOCK_DELAYS.forEach { seconds ->
                         FilterChip(
                             selected = lockDelay == seconds,
-                            onClick = { if (!locked) onLockDelay(seconds) },
+                            onClick = {
+                                if (!locked && lockDelay != seconds) {
+                                    onLockDelay(seconds)
+                                }
+                            },
                             enabled = !locked,
                             label = { Text("${seconds}s") },
                         )
@@ -550,7 +557,7 @@ private fun CompactTile(tile: Tile, enabled: Boolean, modifier: Modifier, onOpen
     Column(
         modifier
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .pressClick(enabled = enabled && tile.options.size > 1, onClick = onOpen)
             .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -584,7 +591,7 @@ private fun RailChoice(
         Modifier
             .fillMaxWidth()
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled && tile.options.size > 1, onClick = onOpen)
+            .pressClick(enabled = enabled && tile.options.size > 1, onClick = onOpen)
             .semantics { contentDescription = "${tile.label} ${tile.display}" }
             .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -610,6 +617,16 @@ private fun ExposurePanel(
     val index = draft.roundToInt().coerceIn(0, tile.options.lastIndex)
     val shown = if (!moved && known < 0) tile.value else tile.options.getOrElse(index) { tile.value }
     val shownLabel = if (tile.label == "EV") compensationLabel(shown.toIntOrNull() ?: 0) else shown
+    val tick = rememberStepTicker(selected)
+    val haptics = LocalView.current
+    val reduced = rememberReducedMotion()
+    var revealed by remember(tile.label) { mutableStateOf(reduced) }
+    LaunchedEffect(tile.label) { revealed = true }
+    val reveal by animateFloatAsState(
+        targetValue = if (revealed || reduced) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reduced) 0 else 180),
+        label = "exposure-panel",
+    )
     val latestTile = rememberUpdatedState(tile)
     val latestDraft = rememberUpdatedState(draft)
     val latestEnabled = rememberUpdatedState(enabled)
@@ -634,6 +651,7 @@ private fun ExposurePanel(
     Column(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = reveal }
             .onGloballyPositioned(onPanelBounds)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -642,7 +660,7 @@ private fun ExposurePanel(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(onClick = onClose)
+                .pressClick(onClick = onClose)
                 .semantics { contentDescription = "Close ${tile.label}" },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +682,9 @@ private fun ExposurePanel(
                     onSliderActivity()
                     moved = true
                     sent = null
-                    draft = it.roundToInt().toFloat()
+                    val next = it.roundToInt().coerceIn(0, tile.options.lastIndex)
+                    tick(next)
+                    draft = next.toFloat()
                 },
                 onValueChangeFinished = {
                     onSliderActivity()
@@ -699,7 +719,10 @@ private fun ExposurePanel(
                     FilterChip(
                         selected = option == tile.value,
                         onClick = {
-                            if (enabled && option != tile.value) tile.onSelect(option)
+                            if (enabled && option != tile.value) {
+                                haptics.touchTick()
+                                tile.onSelect(option)
+                            }
                             onClose()
                         },
                         enabled = enabled,
@@ -738,6 +761,9 @@ private fun ShutterRow(
     val stop = rememberUpdatedState(onStopInterval)
     val delaySeconds = rememberUpdatedState(lockDelay)
     val hint = rememberUpdatedState(onHoldHint)
+    val haptics = LocalView.current
+    var shutterPressed by remember { mutableStateOf(false) }
+    val shutterScale = rememberPressScale(shutterPressed, pressedScale = 0.92f)
     val label = when {
         locked -> "Unlock"
         status.countdown != null -> status.countdown.toString()
@@ -756,10 +782,16 @@ private fun ShutterRow(
                 .padding(2.dp),
         ) {
             ModeChip("Photo", status.shootMode != "movie") {
-                if (status.shootMode == "movie" && !status.busy && !status.recording) onSetting("shootMode", "still")
+                if (status.shootMode == "movie" && !status.busy && !status.recording) {
+                    haptics.touchTick()
+                    onSetting("shootMode", "still")
+                }
             }
             ModeChip("Video", status.shootMode == "movie") {
-                if (status.shootMode != "movie" && !status.busy && !locked) onSetting("shootMode", "movie")
+                if (status.shootMode != "movie" && !status.busy && !locked) {
+                    haptics.touchTick()
+                    onSetting("shootMode", "movie")
+                }
             }
         }
     }
@@ -767,6 +799,10 @@ private fun ShutterRow(
         Box(
             Modifier
                 .size(76.dp)
+                .graphicsLayer {
+                    scaleX = shutterScale
+                    scaleY = shutterScale
+                }
                 .background(
                     if (status.shootMode == "movie") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     CircleShape,
@@ -778,35 +814,50 @@ private fun ShutterRow(
                 .pointerInput(status.shootMode, status.bulbReady, status.burstReady, status.busy, status.recording, locked, lockDelay) {
                     detectTapGestures(
                         onPress = {
-                            val current = latest.value
-                            if (current.intervalRunning) {
-                                tryAwaitRelease()
-                                stop.value()
-                                return@detectTapGestures
-                            }
-                            if (current.shootMode == "movie") {
-                                tryAwaitRelease()
-                                if (!current.busy) recording.value(!current.recording)
-                                return@detectTapGestures
-                            }
-                            if (current.bulbReady || current.burstReady) {
-                                if (current.bulbReady) bulb.value(true) else burst.value(true)
-                                tryAwaitRelease()
-                                if (current.bulbReady) bulb.value(false) else burst.value(false)
-                                return@detectTapGestures
-                            }
-                            coroutineScope {
-                                var lockStarted = false
-                                hint.value(true)
-                                val lockJob = launch {
-                                    delay(550)
-                                    lockStarted = true
-                                    startLock.value(delaySeconds.value)
+                            shutterPressed = true
+                            haptics.touchTick()
+                            try {
+                                val current = latest.value
+                                if (current.intervalRunning) {
+                                    tryAwaitRelease()
+                                    haptics.confirmTick()
+                                    stop.value()
+                                    return@detectTapGestures
                                 }
-                                tryAwaitRelease()
-                                lockJob.cancel()
-                                hint.value(false)
-                                if (!lockStarted && !latest.value.intervalRunning && !current.busy) capture.value()
+                                if (current.shootMode == "movie") {
+                                    tryAwaitRelease()
+                                    if (!current.busy) {
+                                        haptics.confirmTick()
+                                        recording.value(!current.recording)
+                                    }
+                                    return@detectTapGestures
+                                }
+                                if (current.bulbReady || current.burstReady) {
+                                    if (current.bulbReady) bulb.value(true) else burst.value(true)
+                                    tryAwaitRelease()
+                                    haptics.confirmTick()
+                                    if (current.bulbReady) bulb.value(false) else burst.value(false)
+                                    return@detectTapGestures
+                                }
+                                coroutineScope {
+                                    var lockStarted = false
+                                    hint.value(true)
+                                    val lockJob = launch {
+                                        delay(550)
+                                        lockStarted = true
+                                        haptics.lockTick()
+                                        startLock.value(delaySeconds.value)
+                                    }
+                                    tryAwaitRelease()
+                                    lockJob.cancel()
+                                    hint.value(false)
+                                    if (!lockStarted && !latest.value.intervalRunning && !current.busy) {
+                                        haptics.confirmTick()
+                                        capture.value()
+                                    }
+                                }
+                            } finally {
+                                shutterPressed = false
                             }
                         },
                     )
@@ -858,11 +909,8 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
         Modifier
             .size(44.dp)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape)
-            .clickable(onClick = onClick)
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-            },
+            .pressClick(onClick = onClick)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
@@ -875,7 +923,7 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         label,
         modifier = Modifier
             .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .pressClick(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.labelLarge,
@@ -1040,7 +1088,9 @@ private fun SettingsSheet(
             listOf("original" to "Original", "2m" to "2M", "vga" to "VGA").forEach { (value, label) ->
                 FilterChip(
                     selected = transferSize == value,
-                    onClick = { onTransferSize(value) },
+                    onClick = {
+                        if (transferSize != value) onTransferSize(value)
+                    },
                     label = { Text(label) },
                 )
             }

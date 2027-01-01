@@ -72,11 +72,69 @@ export function LiveViewStage({
   statusLabel: string;
   readoutAtTop?: boolean;
 }) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const histogramRef = useRef<HTMLCanvasElement | null>(null);
   const sampleRef = useRef<HTMLCanvasElement | null>(null);
   const [frameReady, setFrameReady] = useState(false);
+  const [shotFlash, setShotFlash] = useState(false);
+  const [picture, setPicture] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const seenShot = useRef<string | null>(null);
+  const shotPrimed = useRef(false);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const image = imageRef.current;
+    if (!stage || !image) return;
+    const measure = () => {
+      const box = stage.getBoundingClientRect();
+      const imageBox = image.getBoundingClientRect();
+      if (imageBox.width < 1 || imageBox.height < 1) return;
+      const next = {
+        x: imageBox.left - box.left,
+        y: imageBox.top - box.top,
+        width: imageBox.width,
+        height: imageBox.height,
+      };
+      setPicture((current) =>
+        current &&
+        current.x === next.x &&
+        current.y === next.y &&
+        current.width === next.width &&
+        current.height === next.height
+          ? current
+          : next,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(image);
+    image.addEventListener("load", measure);
+    return () => {
+      observer.disconnect();
+      image.removeEventListener("load", measure);
+    };
+  }, [src, readoutAtTop]);
+
+  useEffect(() => {
+    if (!shotPrimed.current) {
+      shotPrimed.current = true;
+      seenShot.current = lastShotSrc;
+      return;
+    }
+    if (lastShotSrc === seenShot.current) return;
+    seenShot.current = lastShotSrc;
+    if (!lastShotSrc) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = window.setTimeout(() => setShotFlash(true), 0);
+    const stop = window.setTimeout(() => setShotFlash(false), 240);
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(stop);
+      setShotFlash(false);
+    };
+  }, [lastShotSrc]);
 
   useEffect(() => {
     let timer = 0;
@@ -183,7 +241,7 @@ export function LiveViewStage({
   }
 
   return (
-    <div className="relative h-full min-h-0 w-full overflow-hidden bg-background">
+    <div ref={stageRef} className="relative h-full min-h-0 w-full overflow-hidden bg-background">
       <div className={`absolute flex items-center justify-center ${readoutAtTop ? "inset-3" : "inset-0"}`}>
         {/* Live view is a same-origin MJPEG stream from the local camera session. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -200,6 +258,13 @@ export function LiveViewStage({
           <Skeleton className="h-full w-full rounded-none" />
           <span className="sr-only">Waiting for live view</span>
         </div>
+      ) : null}
+      {shotFlash && picture ? (
+        <div
+          className="shot-flash pointer-events-none absolute"
+          style={{ left: picture.x, top: picture.y, width: picture.width, height: picture.height }}
+          aria-hidden="true"
+        />
       ) : null}
       <canvas
         ref={overlayRef}
@@ -236,7 +301,7 @@ export function LiveViewStage({
           <button
             type="button"
             aria-label="Zoom in"
-            className="grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
+            className="pressable grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
             {...zoomHandlers("in")}
           >
             +
@@ -252,7 +317,7 @@ export function LiveViewStage({
           <button
             type="button"
             aria-label="Zoom out"
-            className="grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
+            className="pressable grid size-9 place-items-center rounded-full bg-black/60 text-lg text-foreground"
             {...zoomHandlers("out")}
           >
             −
@@ -279,7 +344,7 @@ function LastShotThumb({ src, onReview }: { src: string; onReview: () => void })
     <button
       type="button"
       aria-label="Review last still"
-      className="absolute bottom-3 left-3 h-14 w-14 overflow-hidden rounded-md border border-white/70"
+      className="pressable absolute bottom-3 left-3 h-14 w-14 overflow-hidden rounded-md border border-white/70"
       onClick={onReview}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -311,7 +376,7 @@ function AidToggle({
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={`rounded-full px-2.5 py-1 text-[11px] tracking-[0.12em] uppercase ${
+      className={`pressable rounded-full px-2.5 py-1 text-[11px] tracking-[0.12em] uppercase ${
         pressed ? "bg-primary text-primary-foreground" : "bg-black/55 text-foreground"
       }`}
     >
@@ -410,7 +475,7 @@ export function StillReview({
           {onDownload ? (
             <button
               type="button"
-              className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground"
+              className="pressable rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground"
               onClick={onDownload}
             >
               Download this still
@@ -418,7 +483,7 @@ export function StillReview({
           ) : null}
           <button
             type="button"
-            className="rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+            className="pressable rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground"
             onClick={onClose}
           >
             Close review

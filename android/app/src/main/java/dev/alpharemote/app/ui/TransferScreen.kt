@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -206,7 +205,7 @@ internal fun TransferScreen(
                                     if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                     RoundedCornerShape(12.dp),
                                 )
-                                .clickable {
+                                .pressClick {
                                     selected = if (on) selected - item.id else selected + item.id
                                 }
                                 .padding(8.dp),
